@@ -4,8 +4,10 @@ Daily app limits, shared limits across groups of apps, and grayscale that switch
 apps you choose. For Android, open source, and with no internet access at all.
 
 <p>
-  <img src="docs/stop-screen.png" width="260" alt="Stop screen shown when an app's limit runs out">
-  <img src="docs/settings.png" width="260" alt="Settings tab with setup status, reset time and lock">
+  <img src="docs/stop-screen.png" width="200" alt="Stop screen shown when an app's limit runs out">
+  <img src="docs/puzzle.png" width="200" alt="Maths puzzle to solve before grayscale turns off">
+  <img src="docs/pause.png" width="200" alt="Choosing how long to show one grayscale app in colour, or turning it off permanently">
+  <img src="docs/settings.png" width="200" alt="Settings tab with collapsed setup, reset time and lock">
 </p>
 
 ## What it does
