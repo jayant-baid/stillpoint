@@ -6,6 +6,7 @@ import com.stillpoint.app.core.Codec
 import com.stillpoint.app.core.Config
 import com.stillpoint.app.core.ResetClock
 import com.stillpoint.app.core.UsageLedger
+import com.stillpoint.app.core.withoutEndedPauses
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -46,6 +47,14 @@ object Store {
     fun updateConfig(transform: (Config) -> Config) {
         configFlow.update(transform)
         prefs.edit().putString(KEY_CONFIG, Codec.encodeConfig(configFlow.value)).apply()
+    }
+
+    /** Forgets grayscale pauses that are over. Cheap enough to call every second. */
+    fun endPauses() {
+        val now = System.currentTimeMillis()
+        if (configFlow.value.withoutEndedPauses(now) !== configFlow.value) {
+            updateConfig { it.withoutEndedPauses(now) }
+        }
     }
 
     /** Held in memory; the service calls [saveUsage] regularly so a restart loses seconds at most. */

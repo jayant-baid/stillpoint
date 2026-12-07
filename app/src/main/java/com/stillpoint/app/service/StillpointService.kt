@@ -46,6 +46,7 @@ class StillpointService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private lateinit var grayscale: GrayscaleController
+    private val overlay by lazy { StopOverlay(this) }
     private var exempt: Set<String> = emptySet()
 
     private var foreground: String? = null
@@ -58,6 +59,7 @@ class StillpointService : Service() {
         override fun run() {
             detectForeground()
             accrue()
+            Store.endPauses()
             apply()
             val now = SystemClock.elapsedRealtime()
             if (now - lastSave >= SAVE_INTERVAL_MS) {
@@ -109,6 +111,7 @@ class StillpointService : Service() {
         ContextCompat.registerReceiver(this, screenReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
 
         scope.launch { Store.config.collect { apply() } }
+        scope.launch { BlockGate.current.collect { if (it == null) overlay.hide() } }
         lastEventQuery = System.currentTimeMillis() - STARTUP_LOOKBACK_MS
         lastAccrual = SystemClock.elapsedRealtime()
         lastSave = lastAccrual
@@ -124,6 +127,7 @@ class StillpointService : Service() {
         accrue()
         Store.saveUsage()
         BlockGate.current.value = null
+        overlay.hide()
         grayscale.set(false)
         super.onDestroy()
     }
@@ -169,8 +173,10 @@ class StillpointService : Service() {
             return
         }
         val now = System.currentTimeMillis()
-        val events = getSystemService(UsageStatsManager::class.java)
-            .queryEvents(lastEventQuery - QUERY_OVERLAP_MS, now)
+        // If the clock was set back, the last check is in the future and the range would be invalid.
+        val from = minOf(lastEventQuery, now) - QUERY_OVERLAP_MS
+        // Null until the phone is first unlocked after a restart. Asks again for the same range later.
+        val events: UsageEvents = getSystemService(UsageStatsManager::class.java).queryEvents(from, now) ?: return
         lastEventQuery = now
 
         val event = UsageEvents.Event()
@@ -206,7 +212,7 @@ class StillpointService : Service() {
             return
         }
         val pkg = foreground
-        val decision = LimitEngine.decide(pkg, Store.config.value, Store.usageToday(), exempt)
+        val decision = LimitEngine.decide(pkg, Store.config.value, Store.usageToday(), System.currentTimeMillis(), exempt)
         grayscale.set(decision.grayscale)
         val block = decision.block
         if (block != null && pkg != null && Settings.canDrawOverlays(this)) {
@@ -221,10 +227,22 @@ class StillpointService : Service() {
         }
     }
 
-    /** Retries if a phone's background rules quietly dropped the last request. */
+    /**
+     * The overlay covers the app at once, then the activity takes over from it. Keeps asking, in case
+     * the phone's background rules quietly dropped the last request.
+     */
     private fun showStopScreen() {
+        if (BlockGate.screenShowing) {
+            overlay.hide()
+            return
+        }
+        if (!overlay.isShowing) {
+            // It has to be drawn before it allows the activity to open, so that waits for the next tick.
+            overlay.show()
+            return
+        }
         val now = SystemClock.elapsedRealtime()
-        if (BlockGate.screenAlive || now - lastScreenRequest < SCREEN_RETRY_MS) return
+        if (now - lastScreenRequest < SCREEN_RETRY_MS) return
         lastScreenRequest = now
         startActivity(
             Intent(this, BlockActivity::class.java)
@@ -245,7 +263,8 @@ class StillpointService : Service() {
         private const val NOTIFICATION_ID = 1
         private const val TICK_MS = 1_000L
         private const val SAVE_INTERVAL_MS = 15_000L
-        private const val STARTUP_LOOKBACK_MS = 60 * 60 * 1_000L
+        // Long enough to find an app that was opened hours ago and has been in front ever since.
+        private const val STARTUP_LOOKBACK_MS = 12 * 60 * 60 * 1_000L
         private const val QUERY_OVERLAP_MS = 2_000L
         private const val SCREEN_RETRY_MS = 2_000L
         // A tick can run late, but a long gap means the device was asleep rather than in use.

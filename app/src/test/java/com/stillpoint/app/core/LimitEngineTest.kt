@@ -13,7 +13,7 @@ class LimitEngineTest {
     @Test
     fun `app under its own limit is allowed`() {
         val config = Config(appLimits = mapOf("insta" to 10))
-        assertNull(LimitEngine.decide("insta", config, mapOf("insta" to 9 * minute)).block)
+        assertNull(LimitEngine.decide("insta", config, mapOf("insta" to 9 * minute), nowMs = 0).block)
     }
 
     @Test
@@ -21,7 +21,7 @@ class LimitEngineTest {
         val config = Config(appLimits = mapOf("insta" to 10))
         assertEquals(
             BlockReason.AppLimit(10),
-            LimitEngine.decide("insta", config, mapOf("insta" to 10 * minute)).block,
+            LimitEngine.decide("insta", config, mapOf("insta" to 10 * minute), nowMs = 0).block,
         )
     }
 
@@ -30,52 +30,52 @@ class LimitEngineTest {
         val config = Config(groups = listOf(social))
         val usage = mapOf("insta" to 10 * minute, "x" to 10 * minute, "reddit" to 10 * minute)
         assertEquals(30 * minute, LimitEngine.groupUsageMs(social, usage))
-        assertEquals(BlockReason.GroupLimit("Social", 30), LimitEngine.decide("insta", config, usage).block)
+        assertEquals(BlockReason.GroupLimit("Social", 30), LimitEngine.decide("insta", config, usage, nowMs = 0).block)
     }
 
     @Test
     fun `used up group blocks an app that was not used today`() {
         val config = Config(groups = listOf(social))
         val usage = mapOf("insta" to 30 * minute)
-        assertEquals(BlockReason.GroupLimit("Social", 30), LimitEngine.decide("reddit", config, usage).block)
+        assertEquals(BlockReason.GroupLimit("Social", 30), LimitEngine.decide("reddit", config, usage, nowMs = 0).block)
     }
 
     @Test
     fun `used up group does not affect apps outside it`() {
         val config = Config(groups = listOf(social))
-        assertNull(LimitEngine.decide("maps", config, mapOf("insta" to 30 * minute, "maps" to 99 * minute)).block)
+        assertNull(LimitEngine.decide("maps", config, mapOf("insta" to 30 * minute, "maps" to 99 * minute), nowMs = 0).block)
     }
 
     @Test
     fun `usage outside the group does not count towards it`() {
         val config = Config(groups = listOf(social))
-        assertNull(LimitEngine.decide("insta", config, mapOf("maps" to 99 * minute)).block)
+        assertNull(LimitEngine.decide("insta", config, mapOf("maps" to 99 * minute), nowMs = 0).block)
     }
 
     @Test
     fun `the tighter of app and group limits wins`() {
         val config = Config(appLimits = mapOf("insta" to 60), groups = listOf(social))
         val usage = mapOf("insta" to 30 * minute)
-        assertEquals(BlockReason.GroupLimit("Social", 30), LimitEngine.decide("insta", config, usage).block)
+        assertEquals(BlockReason.GroupLimit("Social", 30), LimitEngine.decide("insta", config, usage, nowMs = 0).block)
     }
 
     @Test
     fun `grayscale applies only to listed apps`() {
         val config = Config(grayscaleApps = setOf("insta"))
-        assertTrue(LimitEngine.decide("insta", config, emptyMap()).grayscale)
-        assertFalse(LimitEngine.decide("maps", config, emptyMap()).grayscale)
+        assertTrue(LimitEngine.decide("insta", config, emptyMap(), nowMs = 0).grayscale)
+        assertFalse(LimitEngine.decide("maps", config, emptyMap(), nowMs = 0).grayscale)
     }
 
     @Test
     fun `master switch pauses grayscale`() {
         val config = Config(grayscaleApps = setOf("insta"), grayscaleEnabled = false)
-        assertFalse(LimitEngine.decide("insta", config, emptyMap()).grayscale)
+        assertFalse(LimitEngine.decide("insta", config, emptyMap(), nowMs = 0).grayscale)
     }
 
     @Test
     fun `exempt apps are never blocked or gray`() {
         val config = Config(appLimits = mapOf("home" to 0), grayscaleApps = setOf("home"))
-        val decision = LimitEngine.decide("home", config, mapOf("home" to minute), exempt = setOf("home"))
+        val decision = LimitEngine.decide("home", config, mapOf("home" to minute), nowMs = 0, exempt = setOf("home"))
         assertNull(decision.block)
         assertFalse(decision.grayscale)
     }
@@ -105,7 +105,30 @@ class LimitEngineTest {
     }
 
     @Test
+    fun `with the lock on an app limit can be shortened or added but not raised`() {
+        val config = Config(appLimits = mapOf("insta" to 30), lockExhausted = true)
+        val usage = mapOf("insta" to 4 * minute)
+        assertFalse(LimitEngine.canSetAppLimit("insta", 31, config, usage))
+        assertTrue(LimitEngine.canSetAppLimit("insta", 30, config, usage))
+        assertTrue(LimitEngine.canSetAppLimit("insta", 5, config, usage))
+        assertTrue(LimitEngine.canSetAppLimit("maps", 240, config, usage))
+        assertTrue(LimitEngine.canSetAppLimit("insta", 240, config.copy(lockExhausted = false), usage))
+        assertFalse(LimitEngine.canSetAppLimit("insta", 5, config, mapOf("insta" to 30 * minute)))
+    }
+
+    @Test
+    fun `with the lock on a group can gain apps or lose time but not the reverse`() {
+        val config = Config(groups = listOf(social), lockExhausted = true)
+        fun can(group: LimitGroup) = LimitEngine.canSaveGroup(group, config, emptyMap())
+        assertTrue(can(social.copy(name = "Renamed", minutes = 15, packages = social.packages + "yt")))
+        assertFalse(can(social.copy(minutes = 31)))
+        assertFalse(can(social.copy(packages = social.packages - "x")))
+        assertTrue(can(social.copy(id = "", minutes = 240)))
+        assertFalse(LimitEngine.canSaveGroup(social, config, mapOf("x" to 30 * minute)))
+    }
+
+    @Test
     fun `no foreground app means no block and no gray`() {
-        assertEquals(Decision(null, false), LimitEngine.decide(null, Config(), emptyMap()))
+        assertEquals(Decision(null, false), LimitEngine.decide(null, Config(), emptyMap(), nowMs = 0))
     }
 }

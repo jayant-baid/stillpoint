@@ -17,6 +17,7 @@ object Codec {
             }
         })
         put("grayscaleApps", JSONArray(config.grayscaleApps.toList()))
+        put("grayscalePauses", JSONObject().apply { config.grayscalePauses.forEach { (k, v) -> put(k, v) } })
         put("grayscaleEnabled", config.grayscaleEnabled)
         put("lockExhausted", config.lockExhausted)
         put("resetMinute", config.resetMinute)
@@ -26,6 +27,8 @@ object Codec {
         val json = JSONObject(text)
         val limits = json.getJSONObject("appLimits")
         val groups = json.getJSONArray("groups")
+        // Absent in settings saved before version 0.4.
+        val pauses = json.optJSONObject("grayscalePauses") ?: JSONObject()
         return Config(
             appLimits = limits.keys().asSequence().associateWith { limits.getInt(it) },
             groups = List(groups.length()) { i ->
@@ -38,6 +41,7 @@ object Codec {
                 )
             },
             grayscaleApps = json.getJSONArray("grayscaleApps").toStringSet(),
+            grayscalePauses = pauses.keys().asSequence().associateWith { pauses.getLong(it) },
             grayscaleEnabled = json.getBoolean("grayscaleEnabled"),
             // Absent in settings saved by version 0.1.
             lockExhausted = json.optBoolean("lockExhausted", false),

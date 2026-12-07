@@ -22,3 +22,9 @@ fun formatResetTime(minuteOfDay: Int): String {
 /** Rounds down, so the display never claims more time was used than really was. */
 fun formatUsage(ms: Long): String =
     if (ms in 1 until 60_000L) "<1m" else formatMinutes((ms / 60_000L).toInt())
+
+/** Time left: whole minutes, rounded up, then seconds for the last minute. */
+fun formatCountdown(ms: Long): String {
+    val seconds = (ms.coerceAtLeast(0L) + 999) / 1_000
+    return if (seconds < 60) "${seconds}s" else formatMinutes(((seconds + 59) / 60).toInt())
+}

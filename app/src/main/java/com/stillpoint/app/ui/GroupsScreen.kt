@@ -19,6 +19,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -51,12 +52,18 @@ fun GroupsScreen(
     var editing by remember { mutableStateOf<LimitGroup?>(null) }
     val loaded = apps.orEmpty()
 
-    editing?.let { group ->
+    // A limit can run out and lock while its editor is open behind another app.
+    val editingLocked = config.groups.any {
+        it.id == editing?.id && LimitEngine.isGroupLocked(it, config, usage)
+    }
+    if (editingLocked) LaunchedEffect(Unit) { editing = null }
+
+    editing?.takeUnless { editingLocked }?.let { group ->
         DisposableEffect(Unit) {
             onEditingChange(true)
             onDispose { onEditingChange(false) }
         }
-        GroupEditor(group, loaded, onDone = { editing = null })
+        GroupEditor(group, loaded, config, usage, onDone = { editing = null })
         return
     }
 
@@ -136,13 +143,21 @@ fun GroupsScreen(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun GroupEditor(group: LimitGroup, apps: List<InstalledApp>, onDone: () -> Unit) {
+private fun GroupEditor(
+    group: LimitGroup,
+    apps: List<InstalledApp>,
+    config: Config,
+    usage: Map<String, Long>,
+    onDone: () -> Unit,
+) {
     var name by remember { mutableStateOf(group.name) }
     var minutes by remember { mutableIntStateOf(group.minutes) }
     var selected by remember { mutableStateOf(group.packages) }
     var query by remember { mutableStateOf("") }
     val ordered = remember(apps) { apps.sortedBy { it.pkg !in group.packages } }
     val isNew = group.id.isEmpty()
+    val strict = config.lockExhausted && !isNew
+    val allowed = LimitEngine.canSaveGroup(group.copy(minutes = minutes, packages = selected), config, usage)
     BackHandler(onBack = onDone)
 
     Column(Modifier.fillMaxSize()) {
@@ -153,6 +168,12 @@ private fun GroupEditor(group: LimitGroup, apps: List<InstalledApp>, onDone: () 
                     LineField(name, { name = it }, "Name, for example Social")
                     Muted("Shared daily limit", Modifier.padding(top = 24.dp))
                     LimitPicker(minutes, { minutes = it })
+                    if (strict) {
+                        Muted(
+                            "The lock is on, so you can only shorten this limit or add apps. For anything else, switch off the lock in Settings.",
+                            Modifier.padding(top = 16.dp),
+                        )
+                    }
                 }
             }
             item { SectionLabel("Apps in this group") }
@@ -175,8 +196,13 @@ private fun GroupEditor(group: LimitGroup, apps: List<InstalledApp>, onDone: () 
         }
         if (!WindowInsets.isImeVisible) Column(Modifier.padding(horizontal = PageGutter, vertical = 12.dp)) {
             InkButton(
-                text = if (selected.isEmpty()) "Choose at least one app" else "Save, ${selected.size} ${if (selected.size == 1) "app" else "apps"}",
-                enabled = name.isNotBlank() && selected.isNotEmpty(),
+                text = when {
+                    name.isBlank() -> "Name this group"
+                    selected.isEmpty() -> "Choose at least one app"
+                    !allowed -> "Locked, can't be loosened"
+                    else -> "Save, ${selected.size} ${if (selected.size == 1) "app" else "apps"}"
+                },
+                enabled = name.isNotBlank() && selected.isNotEmpty() && allowed,
                 onClick = {
                     val saved = group.copy(
                         id = group.id.ifEmpty { UUID.randomUUID().toString() },
@@ -185,7 +211,13 @@ private fun GroupEditor(group: LimitGroup, apps: List<InstalledApp>, onDone: () 
                         packages = selected,
                     )
                     Store.updateConfig { c ->
-                        c.copy(groups = c.groups.filterNot { it.id == saved.id } + saved)
+                        c.copy(
+                            groups = if (isNew) {
+                                c.groups + saved
+                            } else {
+                                c.groups.map { if (it.id == saved.id) saved else it }
+                            },
+                        )
                     }
                     onDone()
                 },
@@ -195,7 +227,7 @@ private fun GroupEditor(group: LimitGroup, apps: List<InstalledApp>, onDone: () 
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 TextAction("Cancel", onDone)
-                if (!isNew) {
+                if (!isNew && !strict) {
                     TextAction("Delete group", {
                         Store.updateConfig { c -> c.copy(groups = c.groups.filterNot { it.id == group.id }) }
                         onDone()

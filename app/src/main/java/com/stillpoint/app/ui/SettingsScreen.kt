@@ -23,6 +23,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -34,13 +35,17 @@ import com.stillpoint.app.core.Config
 import com.stillpoint.app.core.LimitEngine
 import com.stillpoint.app.core.formatResetTime
 import com.stillpoint.app.data.Store
+import kotlin.math.roundToInt
 
 data class SetupState(
     val usageAccess: Boolean,
     val canShowStopScreen: Boolean,
     val grayscaleAllowed: Boolean,
     val developerOptionsOn: Boolean,
-)
+) {
+    val stepsLeft: Int
+        get() = listOf(usageAccess, canShowStopScreen, grayscaleAllowed, !developerOptionsOn).count { !it }
+}
 
 private const val RESET_STEP = 15
 private const val MINUTES_PER_DAY = 24 * 60
@@ -62,56 +67,67 @@ fun SettingsScreen(
 ) {
     val anyLocked = LimitEngine.anyLocked(config, usage)
     var pickingReset by remember { mutableStateOf(false) }
+    var unlocking by remember { mutableStateOf(false) }
+    // Starts open only while limits can't work yet. After that it just takes up room.
+    var setupOpen by rememberSaveable { mutableStateOf(!setup.usageAccess || !setup.canShowStopScreen) }
     LazyColumn(Modifier.fillMaxSize()) {
         item { ScreenTitle("Settings") }
 
-        item { SectionLabel("Setup") }
         item {
-            SetupStep(
-                number = 1,
-                title = "Usage access",
-                done = setup.usageAccess,
-                body = "Needed for limits and grayscale, so Stillpoint knows which app is open. Find Stillpoint in the list and allow it.",
-            ) { TextAction("Open usage access settings", onOpenUsageAccess) }
+            SetupHeader(
+                stepsLeft = setup.stepsLeft,
+                open = setupOpen,
+                onToggle = { setupOpen = !setupOpen },
+            )
         }
-        item {
-            SetupStep(
-                number = 2,
-                title = "Stop screen",
-                done = setup.canShowStopScreen,
-                body = "Lets the stop screen open when a limit runs out. Allow Display over other apps for Stillpoint.",
-            ) { TextAction("Open display over other apps", onOpenDisplayOver) }
-        }
-        item {
-            SetupStep(
-                number = 3,
-                title = "Grayscale permission (optional)",
-                done = setup.grayscaleAllowed,
-                body = "Only for grayscale. Android only gives this over USB, once. On OnePlus, Oppo and Realme, first turn on Disable permission monitoring in Developer options and restart. Then run this on a computer:",
-            ) {
-                Text(
-                    GRANT_COMMAND,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 11.sp,
-                    modifier = Modifier.padding(top = 8.dp),
-                )
-                TextAction("Copy command", onCopyCommand)
+        if (setupOpen) {
+            item {
+                SetupStep(
+                    number = 1,
+                    title = "Usage access",
+                    done = setup.usageAccess,
+                    body = "Needed for limits and grayscale, so Stillpoint knows which app is open. Find Stillpoint in the list and allow it.",
+                ) { TextAction("Open usage access settings", onOpenUsageAccess) }
             }
-        }
-        item {
-            val finished = setup.usageAccess && setup.canShowStopScreen && setup.grayscaleAllowed
-            SetupStep(
-                number = 4,
-                title = "Turn Developer options off",
-                done = !setup.developerOptionsOn,
-                body = if (finished) {
-                    "The steps above are done, so you can turn this off now. Doing so also closes the USB debugging connection."
-                } else {
-                    "Do this last. It also closes the USB debugging connection."
-                },
-            ) {
-                if (finished) TextAction("Open developer options", onOpenDeveloperOptions)
+            item {
+                SetupStep(
+                    number = 2,
+                    title = "Stop screen",
+                    done = setup.canShowStopScreen,
+                    body = "Lets the stop screen open when a limit runs out. Allow Display over other apps for Stillpoint.",
+                ) { TextAction("Open display over other apps", onOpenDisplayOver) }
+            }
+            item {
+                SetupStep(
+                    number = 3,
+                    title = "Grayscale permission (optional)",
+                    done = setup.grayscaleAllowed,
+                    body = "Only for grayscale. Android only gives this over USB, once. On OnePlus, Oppo and Realme, first turn on Disable permission monitoring in Developer options and restart. Then run this on a computer:",
+                ) {
+                    Text(
+                        GRANT_COMMAND,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 11.sp,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                    TextAction("Copy command", onCopyCommand)
+                }
+            }
+            item {
+                val finished = setup.usageAccess && setup.canShowStopScreen && setup.grayscaleAllowed
+                SetupStep(
+                    number = 4,
+                    title = "Turn Developer options off",
+                    done = !setup.developerOptionsOn,
+                    body = if (finished) {
+                        "The steps above are done, so you can turn this off now. Doing so also closes the USB debugging connection."
+                    } else {
+                        "Do this last. It also closes the USB debugging connection."
+                    },
+                ) {
+                    if (finished) TextAction("Open developer options", onOpenDeveloperOptions)
+                }
             }
         }
 
@@ -120,15 +136,15 @@ fun SettingsScreen(
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .clickable(enabled = !anyLocked) { pickingReset = true }
+                    .clickable(enabled = !config.lockExhausted) { pickingReset = true }
                     .padding(horizontal = PageGutter, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f).padding(end = 16.dp)) {
                     Text("Limits reset at", style = MaterialTheme.typography.bodyLarge)
                     Muted(
-                        if (anyLocked) {
-                            "A limit is locked, so this can't change until then."
+                        if (config.lockExhausted) {
+                            "The lock is on, so this can't change."
                         } else {
                             "Used up apps stay blocked until this time, even past midnight."
                         },
@@ -137,7 +153,7 @@ fun SettingsScreen(
                 Text(
                     formatResetTime(config.resetMinute).replaceFirstChar { it.uppercase() },
                     style = MaterialTheme.typography.labelLarge,
-                    color = if (anyLocked) {
+                    color = if (config.lockExhausted) {
                         MaterialTheme.colorScheme.onSurfaceVariant
                     } else {
                         MaterialTheme.colorScheme.onBackground
@@ -150,7 +166,12 @@ fun SettingsScreen(
                 Modifier
                     .fillMaxWidth()
                     .clickable(enabled = !anyLocked || !config.lockExhausted) {
-                        Store.updateConfig { it.copy(lockExhausted = !it.lockExhausted) }
+                        // Switching on is free. Switching off takes a puzzle.
+                        if (config.lockExhausted) {
+                            unlocking = true
+                        } else {
+                            Store.updateConfig { it.copy(lockExhausted = true) }
+                        }
                     }
                     .padding(horizontal = PageGutter, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -158,10 +179,12 @@ fun SettingsScreen(
                 Column(Modifier.weight(1f).padding(end = 16.dp)) {
                     Text("Lock until reset", style = MaterialTheme.typography.bodyLarge)
                     Muted(
-                        if (config.lockExhausted && anyLocked) {
+                        if (anyLocked) {
                             "A limit has run out, so this stays on until ${formatResetTime(config.resetMinute)}."
+                        } else if (config.lockExhausted) {
+                            "On. Limits can't be raised or removed. Once one runs out, nothing can change until ${formatResetTime(config.resetMinute)}. Switching this off takes a puzzle."
                         } else {
-                            "Once a limit runs out, you can't change or remove it until limits reset."
+                            "Off. Limits can be raised or removed at any time."
                         },
                     )
                 }
@@ -186,7 +209,19 @@ fun SettingsScreen(
         }
     }
 
-    if (pickingReset) {
+    // A limit that runs out meanwhile takes the choice away.
+    if (unlocking && !anyLocked) {
+        PuzzleDialog(
+            title = "Turn off the lock?",
+            keepLabel = "Keep the lock on",
+            onSolved = {
+                Store.updateConfig { it.copy(lockExhausted = false) }
+                unlocking = false
+            },
+            onDismiss = { unlocking = false },
+        )
+    }
+    if (pickingReset && !config.lockExhausted) {
         ResetTimeSheet(
             current = config.resetMinute,
             onDismiss = { pickingReset = false },
@@ -237,7 +272,7 @@ private fun ResetTimeSheet(current: Int, onDismiss: () -> Unit, onSave: (Int) ->
             }
             Slider(
                 value = minute.toFloat(),
-                onValueChange = { minute = it.toInt() },
+                onValueChange = { minute = it.roundToInt() },
                 valueRange = 0f..(MINUTES_PER_DAY - RESET_STEP).toFloat(),
                 steps = MINUTES_PER_DAY / RESET_STEP - 2,
                 colors = SliderDefaults.colors(
@@ -274,6 +309,30 @@ private fun ResetTimeSheet(current: Int, onDismiss: () -> Unit, onSave: (Int) ->
             TextAction("Cancel", onDismiss, Modifier.padding(top = 4.dp))
         }
     }
+}
+
+@Composable
+private fun SetupHeader(stepsLeft: Int, open: Boolean, onToggle: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clickable(onClickLabel = if (open) "Hide setup steps" else "Show setup steps", onClick = onToggle)
+            .padding(horizontal = PageGutter, vertical = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("Setup", style = MaterialTheme.typography.bodyLarge)
+            Muted(
+                when (stepsLeft) {
+                    0 -> "All done"
+                    1 -> "1 step left"
+                    else -> "$stepsLeft steps left"
+                },
+            )
+        }
+        Text(if (open) "▴" else "▾", style = MaterialTheme.typography.titleMedium)
+    }
+    if (!open) Hairline()
 }
 
 @Composable

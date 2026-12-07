@@ -13,6 +13,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -39,7 +40,9 @@ fun TodayScreen(apps: List<InstalledApp>?, config: Config, usage: Map<String, Lo
     var query by remember { mutableStateOf("") }
     var editing by remember { mutableStateOf<InstalledApp?>(null) }
     val shown = apps.orEmpty().matching(query)
-    val (limited, others) = shown.partition { it.pkg in config.appLimits }
+    val (limited, unlimited) = shown.partition { it.pkg in config.appLimits }
+    // Most used first. The sort is stable, so apps not used today stay in order of name.
+    val others = unlimited.sortedByDescending { usage[it.pkg] ?: 0L }
 
     LazyColumn(Modifier.fillMaxSize()) {
         item {
@@ -98,6 +101,8 @@ fun TodayScreen(apps: List<InstalledApp>?, config: Config, usage: Map<String, Lo
         LimitSheet(
             app = app,
             current = config.appLimits[app.pkg],
+            strict = config.lockExhausted && app.pkg in config.appLimits,
+            canSave = { LimitEngine.canSetAppLimit(app.pkg, it, config, usage) },
             locked = LimitEngine.isAppLocked(app.pkg, config, usage),
             resetLabel = formatResetTime(config.resetMinute),
             onDismiss = { editing = null },
@@ -118,6 +123,8 @@ fun TodayScreen(apps: List<InstalledApp>?, config: Config, usage: Map<String, Lo
 private fun LimitSheet(
     app: InstalledApp,
     current: Int?,
+    strict: Boolean,
+    canSave: (Int) -> Boolean,
     locked: Boolean,
     resetLabel: String,
     onDismiss: () -> Unit,
@@ -127,6 +134,7 @@ private fun LimitSheet(
     var minutes by remember { mutableIntStateOf(current ?: 30) }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = MaterialTheme.colorScheme.background,
         scrimColor = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.4f),
         dragHandle = null,
@@ -148,13 +156,25 @@ private fun LimitSheet(
             } else {
                 Muted("Daily limit", Modifier.padding(top = 2.dp, bottom = 8.dp))
                 LimitPicker(minutes, { minutes = it })
-                InkButton("Save", { onSave(minutes) }, Modifier.padding(top = 20.dp))
+                if (strict) {
+                    Muted(
+                        "The lock is on, so this limit can only be made shorter. To raise or remove it, switch off the lock in Settings.",
+                        Modifier.padding(top = 16.dp),
+                    )
+                }
+                val allowed = canSave(minutes)
+                InkButton(
+                    if (allowed) "Save" else "Locked, can't be raised",
+                    { onSave(minutes) },
+                    Modifier.padding(top = 20.dp),
+                    enabled = allowed,
+                )
                 Row(
                     Modifier.fillMaxWidth().padding(top = 4.dp),
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (current != null) {
+                    if (current != null && !strict) {
                         TextAction("Remove limit", onRemove)
                     } else {
                         TextAction("Cancel", onDismiss)

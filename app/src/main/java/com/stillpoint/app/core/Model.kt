@@ -14,9 +14,14 @@ data class Config(
     val groups: List<LimitGroup> = emptyList(),
     /** Apps that show in grayscale while they are in the foreground. */
     val grayscaleApps: Set<String> = emptySet(),
+    /** Grayscale apps showing in colour for now: package name to when that ends, in epoch milliseconds. */
+    val grayscalePauses: Map<String, Long> = emptyMap(),
     /** Master switch, so grayscale can be paused without losing the list. */
     val grayscaleEnabled: Boolean = true,
-    /** When on, a limit that has run out can't be changed or removed until midnight. */
+    /**
+     * When on, limits can only get stricter, and one that has run out can't change at all until
+     * limits reset.
+     */
     val lockExhausted: Boolean = false,
     /** When all limits reset, in minutes after midnight. 360 means 6:00 AM. */
     val resetMinute: Int = 0,

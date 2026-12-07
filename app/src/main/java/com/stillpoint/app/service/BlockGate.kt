@@ -12,6 +12,9 @@ object BlockGate {
 
     val current = MutableStateFlow<Info?>(null)
 
-    /** True while the stop screen exists. */
-    var screenAlive = false
+    /**
+     * True while the stop screen is on display. Existing isn't enough: one that has been left behind,
+     * under the home screen or another app, isn't stopping anything.
+     */
+    var screenShowing = false
 }

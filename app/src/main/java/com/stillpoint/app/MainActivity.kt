@@ -29,9 +29,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -87,10 +89,12 @@ private fun readSetup(context: Context) = SetupState(
 @Composable
 private fun Root() {
     val context = LocalContext.current
-    var tab by remember { mutableStateOf(Tab.Today) }
+    var tab by rememberSaveable { mutableStateOf(Tab.Today) }
     var editingGroup by remember { mutableStateOf(false) }
     var setup by remember { mutableStateOf(readSetup(context)) }
+    var resumes by remember { mutableIntStateOf(0) }
     LifecycleResumeEffect(Unit) {
+        resumes++
         setup = readSetup(context)
         StillpointService.start(context)
         onPauseOrDispose { }
@@ -99,7 +103,8 @@ private fun Root() {
     val config by Store.config.collectAsStateWithLifecycle()
     val ledger by Store.ledger.collectAsStateWithLifecycle()
     val usage = ledger.forDay(Store.today()).usageMs
-    val apps by produceState<List<InstalledApp>?>(initialValue = null) {
+    // Reloads on every return, so an app installed meanwhile shows up.
+    val apps by produceState<List<InstalledApp>?>(initialValue = null, resumes) {
         value = withContext(Dispatchers.Default) { Apps.loadLaunchable(context) }
     }
 

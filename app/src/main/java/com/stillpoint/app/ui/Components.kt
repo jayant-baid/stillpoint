@@ -1,11 +1,13 @@
 package com.stillpoint.app.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -13,11 +15,16 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -29,8 +36,11 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.stillpoint.app.core.formatMinutes
 import com.stillpoint.app.data.InstalledApp
+import kotlin.math.roundToInt
 
 const val MIN_LIMIT = 5
 const val MAX_LIMIT = 240
@@ -145,12 +155,16 @@ fun LineField(
     onValueChange: (String) -> Unit,
     placeholder: String,
     modifier: Modifier = Modifier,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    keyboardActions: KeyboardActions = KeyboardActions.Default,
 ) {
     val colors = MaterialTheme.colorScheme
     BasicTextField(
         value = value,
         onValueChange = onValueChange,
         singleLine = true,
+        keyboardOptions = keyboardOptions,
+        keyboardActions = keyboardActions,
         cursorBrush = SolidColor(colors.onBackground),
         textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface),
         modifier = modifier.fillMaxWidth(),
@@ -196,6 +210,45 @@ fun TextAction(text: String, onClick: () -> Unit, modifier: Modifier = Modifier)
     )
 }
 
+/** A row of equal-width choices, with the selected one in solid ink. */
+@Composable
+fun ChoiceRow(choices: List<Int>, selected: Int?, label: (Int) -> String, onSelect: (Int) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        choices.forEach { choice ->
+            val active = choice == selected
+            Box(
+                Modifier
+                    .weight(1f)
+                    .background(if (active) colors.onBackground else colors.outlineVariant)
+                    .clickable { onSelect(choice) }
+                    .padding(vertical = 12.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    label(choice),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (active) colors.background else colors.onBackground,
+                )
+            }
+        }
+    }
+}
+
+/** A pop-up. It never closes from a stray tap outside, only from Back or its own buttons. */
+@Composable
+fun Popup(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(dismissOnClickOutside = false)) {
+        Surface(color = colors.background, border = BorderStroke(1.dp, colors.outlineVariant)) {
+            Column(
+                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(PageGutter),
+                content = content,
+            )
+        }
+    }
+}
+
 @Composable
 fun LimitPicker(minutes: Int, onChange: (Int) -> Unit, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
@@ -203,7 +256,7 @@ fun LimitPicker(minutes: Int, onChange: (Int) -> Unit, modifier: Modifier = Modi
         Text(formatMinutes(minutes), style = MaterialTheme.typography.displayLarge)
         Slider(
             value = minutes.toFloat(),
-            onValueChange = { onChange(it.toInt()) },
+            onValueChange = { onChange(it.roundToInt()) },
             valueRange = MIN_LIMIT.toFloat()..MAX_LIMIT.toFloat(),
             steps = (MAX_LIMIT - MIN_LIMIT) / LIMIT_STEP - 1,
             colors = SliderDefaults.colors(
@@ -214,25 +267,7 @@ fun LimitPicker(minutes: Int, onChange: (Int) -> Unit, modifier: Modifier = Modi
                 inactiveTickColor = Color.Transparent,
             ),
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Presets.forEach { preset ->
-                val active = preset == minutes
-                Box(
-                    Modifier
-                        .weight(1f)
-                        .background(if (active) colors.onBackground else colors.outlineVariant)
-                        .clickable { onChange(preset) }
-                        .padding(vertical = 12.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        formatMinutes(preset),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = if (active) colors.background else colors.onBackground,
-                    )
-                }
-            }
-        }
+        ChoiceRow(Presets, minutes, ::formatMinutes, onChange)
     }
 }
 

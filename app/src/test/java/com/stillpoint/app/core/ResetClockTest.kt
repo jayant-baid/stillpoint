@@ -34,7 +34,7 @@ class ResetClockTest {
 
         fun blockedAt(now: LocalDateTime): Boolean {
             val usage = ledger.forDay(ResetClock.dayKey(now, config.resetMinute)).usageMs
-            return LimitEngine.decide("insta", config, usage).block != null
+            return LimitEngine.decide("insta", config, usage, nowMs = 0).block != null
         }
 
         assertEquals(true, blockedAt(at(6, 23, 0)))

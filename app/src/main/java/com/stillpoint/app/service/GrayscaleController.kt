@@ -19,9 +19,14 @@ class GrayscaleController(context: Context) {
     private var active = prefs.getBoolean(KEY_ACTIVE, false)
 
     fun set(gray: Boolean) {
-        if (gray == active || !isPermitted(appContext)) return
+        if ((!gray && !active) || !isPermitted(appContext)) return
         try {
-            if (gray) turnOn() else restore()
+            when {
+                !gray -> restore()
+                !active -> turnOn()
+                // Something else, such as the colour correction tile, switched it off meanwhile.
+                !isFilterOn() -> applyFilter()
+            }
         } catch (e: SecurityException) {
             Log.w(TAG, "Could not change the display filter", e)
         }
@@ -34,9 +39,17 @@ class GrayscaleController(context: Context) {
             .putBoolean(KEY_ACTIVE, true)
             .apply()
         active = true
+        applyFilter()
+    }
+
+    private fun applyFilter() {
         Settings.Secure.putInt(resolver, MODE, MODE_MONOCHROME)
         Settings.Secure.putInt(resolver, ENABLED, 1)
     }
+
+    private fun isFilterOn(): Boolean =
+        Settings.Secure.getInt(resolver, ENABLED, 0) == 1 &&
+            Settings.Secure.getInt(resolver, MODE, MODE_UNSET) == MODE_MONOCHROME
 
     private fun restore() {
         Settings.Secure.putInt(resolver, ENABLED, prefs.getInt(KEY_SAVED_ENABLED, 0))

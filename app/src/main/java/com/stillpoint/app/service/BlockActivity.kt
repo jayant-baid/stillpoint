@@ -1,6 +1,5 @@
 package com.stillpoint.app.service
 
-import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.addCallback
@@ -14,17 +13,19 @@ import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.lifecycleScope
 import com.stillpoint.app.core.BlockReason
 import com.stillpoint.app.core.formatMinutes
 import com.stillpoint.app.ui.InkButton
 import com.stillpoint.app.ui.Muted
 import com.stillpoint.app.ui.PageGutter
 import com.stillpoint.app.ui.StillpointTheme
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 /**
  * The full-screen stop page. It is an ordinary activity rather than a window drawn over other
@@ -33,35 +34,40 @@ import com.stillpoint.app.ui.StillpointTheme
 class BlockActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        BlockGate.screenAlive = true
         enableEdgeToEdge()
         onBackPressedDispatcher.addCallback(this) { goHome() }
+        // Not done in Compose, which stops updating while this screen is hidden and so would leave it
+        // open after the person goes home.
+        lifecycleScope.launch {
+            BlockGate.current.first { it == null }
+            finish()
+        }
         setContent {
             StillpointTheme {
                 val info by BlockGate.current.collectAsState()
-                LaunchedEffect(info) { if (info == null) finish() }
                 info?.let { StopPage(it, onLeave = ::goHome) }
             }
         }
     }
 
-    override fun onDestroy() {
-        BlockGate.screenAlive = false
-        super.onDestroy()
+    override fun onStart() {
+        super.onStart()
+        BlockGate.screenShowing = true
+    }
+
+    override fun onStop() {
+        BlockGate.screenShowing = false
+        super.onStop()
     }
 
     /** The service sees the home screen open, clears the gate, and that closes this screen. */
     private fun goHome() {
-        startActivity(
-            Intent(Intent.ACTION_MAIN)
-                .addCategory(Intent.CATEGORY_HOME)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-        )
+        openHomeScreen(this)
     }
 }
 
 @Composable
-private fun StopPage(info: BlockGate.Info, onLeave: () -> Unit) {
+internal fun StopPage(info: BlockGate.Info, onLeave: () -> Unit) {
     val (minutes, detail) = when (val reason = info.reason) {
         is BlockReason.AppLimit -> reason.minutes to "That was its daily limit."
         is BlockReason.GroupLimit ->

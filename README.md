@@ -16,9 +16,13 @@ apps you choose. For Android, open source, and with no internet access at all.
   and when it runs out they all stop.
 - **Per-app grayscale:** pick apps from a list. The screen turns gray while one of them is open and
   goes back to normal colours about a second after you switch away.
+- **Hard to switch off on impulse:** turning all grayscale off takes a maths puzzle. Switching one app
+  off asks whether to pause it for a few minutes, after which it comes back by itself, or for good.
 - **Your own reset time:** limits reset at midnight by default, or any minute you choose. With a
   6:00 AM reset, an app you used up at 11 PM stays blocked until 6:00 AM.
-- **Optional lock:** once a limit runs out, you can't change or remove it until limits reset.
+- **Optional lock:** while it's on, limits can only be made stricter, and once one runs out it can't be
+  changed or removed until limits reset.
+  Switching the lock off takes a maths puzzle.
 - **Works alongside UPI apps:** Stillpoint doesn't use an accessibility service, which is the
   permission that made Paytm refuse to run in earlier testing.
 
@@ -67,7 +71,7 @@ This app asks for trust, so here is exactly what it does with it.
 | Permission | Why | Limit on it |
 |---|---|---|
 | Usage access (`PACKAGE_USAGE_STATS`) | Shows which app is in front, about once a second, so it can count time and apply your rules | Reveals which apps you open and when, but not what's inside them |
-| Display over other apps (`SYSTEM_ALERT_WINDOW`) | Lets the stop screen open from the background | Used only to open Stillpoint's own stop screen |
+| Display over other apps (`SYSTEM_ALERT_WINDOW`) | Lets the stop screen cover an app whose limit has run out | Used only for Stillpoint's own stop screen |
 | `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE`, `RECEIVE_BOOT_COMPLETED` | Keep counting running, including after a restart | The restart receiver does nothing except start the counting service |
 | `WRITE_SECURE_SETTINGS` (optional) | Switches Android's colour filter | Powerful in general, but the code writes only the two colour filter settings, in [`GrayscaleController`](app/src/main/java/com/stillpoint/app/service/GrayscaleController.kt) |
 | `QUERY_ALL_PACKAGES` | Lists your apps so you can pick them | Stays on the phone |
@@ -95,7 +99,7 @@ adb shell pm revoke com.stillpoint.app android.permission.WRITE_SECURE_SETTINGS
 - A blocked app or a grayscale change can take about a second to apply after you switch apps.
 - This is a tool for self-control, not a parental control. Removing Usage access stops all limits,
   even with the lock on.
-- Changing the reset time keeps time already used, and it can't be changed while a limit is locked.
+- Changing the reset time keeps time already used, and it can't be changed while the lock is on.
 - If you already use Android's colour correction, your setting is saved and put back when a grayscale
   app closes.
 - If you uninstall while the screen is gray, turn it off in **Settings > Accessibility > Colour
