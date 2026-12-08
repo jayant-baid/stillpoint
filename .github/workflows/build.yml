@@ -20,11 +20,23 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Run unit tests and build
         run: ./gradlew testDebugUnitTest assembleDebug
-      - name: Fail if the app gains internet or accessibility access
+      - name: Fail if the app gains accessibility access
         run: |
           MANIFEST=$(find app/build/intermediates -name AndroidManifest.xml -path '*debug*' | head -1)
           test -n "$MANIFEST"
-          if grep -qE 'android.permission.INTERNET|BIND_ACCESSIBILITY_SERVICE' "$MANIFEST"; then
-            echo "Internet and accessibility access must stay out. See CONTRIBUTING.md." >&2
+          if grep -q 'BIND_ACCESSIBILITY_SERVICE' "$MANIFEST"; then
+            echo "Accessibility access must stay out. See CONTRIBUTING.md." >&2
+            exit 1
+          fi
+      - name: Fail if anything but Resolver connects to the internet
+        run: |
+          RESOLVER=app/src/main/java/com/stillpoint/app/service/Resolver.kt
+          test -f "$RESOLVER"
+          # InetAddress and InetSocketAddress only describe addresses, so they're fine anywhere.
+          FOUND=$(grep -rnE 'java\.net\.|javax\.net\.|java\.nio\.channels\.|android\.net\.http\.|android\.webkit\.|DownloadManager|openConnection|okhttp|SocketFactory' app/src/main --include='*.kt' --include='*.java' \
+            | grep -vE "^$RESOLVER:|import java\.net\.Inet(Socket)?Address\s*$" || true)
+          if [ -n "$FOUND" ]; then
+            echo "$FOUND"
+            echo "Only Resolver may connect to the internet. See CONTRIBUTING.md." >&2
             exit 1
           fi
