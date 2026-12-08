@@ -5,10 +5,10 @@ apps you choose. For Android, open source, with no accounts, ads or
 tracking.
 
 <p>
+  <img src="docs/today.png" width="200" alt="Today tab with time used, daily limits and other apps used">
+  <img src="docs/limits.png" width="200" alt="Limits tab with groups of apps that share a daily limit">
+  <img src="docs/protect.png" width="200" alt="Protect tab with adult site blocking, ad blocking, grayscale and the limit lock">
   <img src="docs/stop-screen.png" width="200" alt="Stop screen shown when an app's limit runs out">
-  <img src="docs/puzzle.png" width="200" alt="Maths puzzle to solve before grayscale turns off">
-  <img src="docs/pause.png" width="200" alt="Choosing how long to show one grayscale app in colour, or turning it off permanently">
-  <img src="docs/settings.png" width="200" alt="Settings tab with collapsed setup, reset time and lock">
 </p>
 
 ## What it does
