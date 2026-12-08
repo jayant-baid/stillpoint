@@ -164,10 +164,11 @@ fun SettingsScreen(
         item { SectionLabel("Privacy and security") }
         item {
             Column(Modifier.card().fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp)) {
-                Fact("No internet", "Stillpoint doesn't have the internet permission, so Android stops it from sending or receiving anything.")
+                Fact("Internet only for blocking", "If you block adult sites, the names of sites your phone looks up go to Cloudflare, and to NextDNS if you connect it. Stillpoint sends nothing else.")
                 Fact("Stays on this phone", "Your limits and usage are stored only in this app, and are left out of backups.")
                 Fact("No accessibility access", "Stillpoint sees which apps you open and when, using Usage Access. It can't read what's on your screen, what you type, or your messages.")
-                Fact("Two system settings", "The optional permission is used only for the colour filter and, if you block adult sites, Private DNS. Blocking sends website lookups to Cloudflare.")
+                Fact("Two system settings", "The optional permission is used only for the colour filter and, if you block adult sites, Private DNS.")
+                Fact("A VPN for lookups only", "It handles the names of sites, not what's on them. Nothing else goes through it.")
                 Fact("Easy to remove", "Uninstalling Stillpoint removes its permissions and data. Switch off adult site blocking first, or change Private DNS back in Android's settings.")
             }
             Muted("Version $versionName", Modifier.padding(horizontal = PageGutter, vertical = 20.dp))

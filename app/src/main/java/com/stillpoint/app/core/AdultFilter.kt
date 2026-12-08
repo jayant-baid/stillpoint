@@ -13,6 +13,14 @@ object AdultFilter {
     /** What Private DNS should go back to. A missing mode means Android's own default, automatic. */
     fun restored(saved: PrivateDns) = saved.copy(mode = saved.mode ?: "opportunistic")
 
+    /**
+     * While the VPN does the filtering, the strict mode would send lookups around it. Anything else
+     * can stay as it is.
+     */
+    fun wouldSkipVpn(current: PrivateDns): Boolean = current.mode == DNS.mode
+
+    val automatic = PrivateDns(mode = "opportunistic", host = null)
+
     fun isOn(current: PrivateDns): Boolean =
         current.mode == DNS.mode && current.host.equals(HOST, ignoreCase = true)
 }

@@ -27,12 +27,22 @@ data class Config(
     val resetMinute: Int = 0,
     /** Whether adult websites are blocked across the phone. */
     val blockAdultSites: Boolean = false,
+    /** Whether browsers are also kept from skipping that block. It needs Android's OK for a VPN. */
+    val dnsGuard: Boolean = false,
+    /** The NextDNS profile that looks sites up, for its ad blocking. Empty for none. */
+    val nextDnsId: String = "",
 )
 
 /** Why an app is blocked. */
 sealed interface BlockReason {
     data class AppLimit(val minutes: Int) : BlockReason
     data class GroupLimit(val groupName: String, val minutes: Int) : BlockReason
+    /** A browser tried to open a site the family filter refuses. */
+    data class AdultSite(val host: String) : BlockReason
+    /** A browser tried to use a DNS service that skips the adult site filter. */
+    data object FilterSkipped : BlockReason
+    /** The browser guard should be on, but was switched off outside Stillpoint. */
+    data object GuardOff : BlockReason
 }
 
 data class Decision(

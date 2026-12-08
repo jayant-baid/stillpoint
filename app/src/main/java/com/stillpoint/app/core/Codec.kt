@@ -22,6 +22,8 @@ object Codec {
         put("lockExhausted", config.lockExhausted)
         put("resetMinute", config.resetMinute)
         put("blockAdultSites", config.blockAdultSites)
+        put("dnsGuard", config.dnsGuard)
+        put("nextDnsId", config.nextDnsId)
     }.toString()
 
     fun decodeConfig(text: String): Config {
@@ -49,6 +51,8 @@ object Codec {
             resetMinute = json.optInt("resetMinute", 0),
             // Absent in settings saved before version 0.5.
             blockAdultSites = json.optBoolean("blockAdultSites", false),
+            dnsGuard = json.optBoolean("dnsGuard", false),
+            nextDnsId = json.optString("nextDnsId", ""),
         )
     }
 

@@ -54,8 +54,10 @@ import com.stillpoint.app.data.Apps
 import com.stillpoint.app.data.InstalledApp
 import com.stillpoint.app.data.Store
 import com.stillpoint.app.service.AdultFilterController
+import com.stillpoint.app.service.DnsGuardState
 import com.stillpoint.app.service.GrayscaleController
 import com.stillpoint.app.service.StillpointService
+import com.stillpoint.app.service.guardWanted
 import com.stillpoint.app.service.hasUsageAccess
 import com.stillpoint.app.ui.GRANT_COMMAND
 import com.stillpoint.app.ui.GrayscaleScreen
@@ -84,7 +86,13 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         Store.init(this)
         enableEdgeToEdge()
-        setContent { StillpointTheme { Root() } }
+        // Nothing but a starting tab is read from outside, so it doesn't matter who sends it.
+        val startTab = if (intent.getBooleanExtra(OPEN_PROTECT, false)) Tab.Protect else Tab.Today
+        setContent { StillpointTheme { Root(startTab) } }
+    }
+
+    companion object {
+        const val OPEN_PROTECT = "open_protect"
     }
 }
 
@@ -101,9 +109,9 @@ private fun readSetup(context: Context) = SetupState(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Root() {
+private fun Root(startTab: Tab) {
     val context = LocalContext.current
-    var tab by rememberSaveable { mutableStateOf(Tab.Today) }
+    var tab by rememberSaveable { mutableStateOf(startTab) }
     var page by rememberSaveable { mutableStateOf<Page?>(null) }
     var limitsView by rememberSaveable { mutableStateOf(LimitsView.Apps) }
     var editingGroup by remember { mutableStateOf(false) }
@@ -125,7 +133,8 @@ private fun Root() {
     }
 
     // Applies a change at once, and covers the case where the service isn't running.
-    LaunchedEffect(config.blockAdultSites, resumes) {
+    LaunchedEffect(config.blockAdultSites, config.dnsGuard, resumes) {
+        DnsGuardState.sync(context, config.guardWanted)
         AdultFilterController.sync(context, config.blockAdultSites)
         StillpointService.start(context)
     }

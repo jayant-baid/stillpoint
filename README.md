@@ -1,7 +1,8 @@
 # Stillpoint
 
 Daily app limits, shared limits across groups of apps, and grayscale that switches on only for the
-apps you choose. For Android, open source, and with no internet access at all.
+apps you choose. For Android, open source, with no accounts, ads or
+tracking.
 
 <p>
   <img src="docs/stop-screen.png" width="200" alt="Stop screen shown when an app's limit runs out">
@@ -18,8 +19,10 @@ apps you choose. For Android, open source, and with no internet access at all.
   and when it runs out they all stop.
 - **Per-app grayscale:** pick apps from a list. The screen turns gray while one of them is open and
   goes back to normal colours about a second after you switch away.
-- **Adult site blocking:** one switch points Android's Private DNS at Cloudflare's family filter, which
-  refuses adult and malware sites. Switching it off takes three maths puzzles in a row.
+- **Adult site blocking:** an on-phone VPN checks each site's name with Cloudflare's family filter, and
+  shows a stop screen when a browser tries an adult one. Browsers can't skip it with a popular DNS
+  service of their own. Switching it off takes three maths puzzles in a row.
+- **Ad blocking:** optionally, connect your own NextDNS profile.
 - **Hard to switch off on impulse:** turning all grayscale off takes a maths puzzle. Switching one app
   off asks whether to pause it for a few minutes, after which it comes back by itself, or for good.
 - **Your own reset time:** limits reset at midnight by default, or any minute you choose. With a
@@ -80,11 +83,11 @@ This app asks for trust, so here is exactly what it does with it.
 | `WRITE_SECURE_SETTINGS` (optional) | Switches Android's colour filter and, if you block adult sites, Private DNS | Powerful in general, but the code writes only the colour filter settings, in [`GrayscaleController`](app/src/main/java/com/stillpoint/app/service/GrayscaleController.kt), and the Private DNS settings, in [`AdultFilterController`](app/src/main/java/com/stillpoint/app/service/AdultFilterController.kt) |
 | `QUERY_ALL_PACKAGES` | Lists your apps so you can pick them | Stays on the phone |
 
-- **No internet.** The [manifest](app/src/main/AndroidManifest.xml) removes the `INTERNET` permission,
-  so Android itself blocks the app from sending or receiving anything. There's no analytics, no
-  accounts and no ads.
-- **Adult site blocking uses Cloudflare.** While it's on, Android itself sends the phone's website
-  lookups to `family.cloudflare-dns.com`. It's off unless you turn it on.
+- **Internet only for adult site blocking.** It's off unless you turn it on. While it's on, the names of
+  sites your phone looks up go to Cloudflare, and to NextDNS if you connect it. That's all in
+  [`Resolver`](app/src/main/java/com/stillpoint/app/service/Resolver.kt). Nothing else is ever sent, and
+  there's no analytics, no accounts and no ads.
+- **The VPN handles lookups only.** What's on a page never goes through it. Payment apps stay outside it.
 - **No accessibility service.** It can't read your screen, what you type or your messages.
 - **Your data stays on the phone.** Limits and usage are stored only in the app's private storage,
   and are excluded from cloud backup and device transfer.
@@ -105,12 +108,13 @@ adb shell pm revoke com.stillpoint.app android.permission.WRITE_SECURE_SETTINGS
 - A blocked app or a grayscale change can take about a second to apply after you switch apps.
 - This is a tool for self-control, not a parental control. Removing Usage access stops all limits,
   even with the lock on.
-- Adult site blocking needs Android 9 or newer. A VPN, or a browser set to its own secure DNS, can get
-  around it. If Private DNS is changed in Android's settings, Stillpoint puts it back within about a
-  second.
-- On Wi-Fi that doesn't allow Private DNS, the internet may not work while adult sites are blocked.
-- Switch adult site blocking off before uninstalling. Otherwise, set Private DNS back yourself in
-  Android's network settings.
+- Adult site blocking needs Android 9 or newer, and you can't use another VPN at the same time. Switch
+  off **Use secure DNS** in your browser, or its pages won't load.
+- It knows the [popular DNS services](app/src/main/java/com/stillpoint/app/core/DnsGuard.kt), so a browser
+  set to a lesser-known one can still get around it. Payment apps aren't filtered.
+- An adult ad on an ordinary page can bring up the stop screen too.
+- Where a network blocks encrypted lookups, they're sent unencrypted so the filter keeps working.
+- Switch adult site blocking off before uninstalling, so your Private DNS setting is put back.
 - Changing the reset time keeps time already used, and it can't be changed while the lock is on.
 - If you already use Android's colour correction, your setting is saved and put back when a grayscale
   app closes.

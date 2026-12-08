@@ -8,7 +8,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
  * accepts no outside input and nothing else on the phone can make it appear.
  */
 object BlockGate {
-    data class Info(val appLabel: String, val reason: BlockReason, val resetLabel: String)
+    data class Info(val pkg: String, val appLabel: String, val reason: BlockReason, val resetLabel: String)
 
     val current = MutableStateFlow<Info?>(null)
 

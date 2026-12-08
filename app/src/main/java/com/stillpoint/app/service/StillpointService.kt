@@ -60,7 +60,8 @@ class StillpointService : Service() {
             detectForeground()
             accrue()
             Store.endPauses()
-            // Puts the filter back if it was changed in Android's settings.
+            DnsGuardState.sync(this@StillpointService, Store.config.value.guardWanted)
+            // Puts Private DNS back if it was changed in Android's settings.
             AdultFilterController.sync(this@StillpointService, Store.config.value.blockAdultSites)
             apply()
             val now = SystemClock.elapsedRealtime()
@@ -81,6 +82,7 @@ class StillpointService : Service() {
                 apply()
             } else {
                 exempt = Apps.exemptPackages(this@StillpointService)
+                refreshApps()
                 lastAccrual = SystemClock.elapsedRealtime()
                 startTicking()
             }
@@ -94,6 +96,7 @@ class StillpointService : Service() {
         Store.init(this)
         grayscale = GrayscaleController(this)
         exempt = Apps.exemptPackages(this)
+        refreshApps()
         ServiceCompat.startForeground(
             this,
             NOTIFICATION_ID,
@@ -163,6 +166,14 @@ class StillpointService : Service() {
             .build()
     }
 
+    /** Notices apps installed since the guard started. */
+    private fun refreshApps() {
+        if (!Store.config.value.guardWanted) return
+        if (DnsGuardState.refreshApps(this) && DnsGuardState.running) {
+            DnsGuardService.send(this, DnsGuardService.START)
+        }
+    }
+
     private fun isUnlockedAndOn(): Boolean =
         getSystemService(PowerManager::class.java).isInteractive &&
             !getSystemService(KeyguardManager::class.java).isKeyguardLocked
@@ -194,6 +205,7 @@ class StillpointService : Service() {
         if (newest != null && newest != foreground) {
             accrue()
             foreground = newest
+            refreshApps()
         }
     }
 
@@ -216,9 +228,13 @@ class StillpointService : Service() {
         val pkg = foreground
         val decision = LimitEngine.decide(pkg, Store.config.value, Store.usageToday(), System.currentTimeMillis(), exempt)
         grayscale.set(decision.grayscale)
-        val block = decision.block
+        val shown = BlockGate.current.value?.takeIf { it.pkg == pkg }?.reason
+        val block = decision.block ?: pkg?.takeIf { it !in exempt }?.let {
+            DnsGuardState.blockReason(it, Store.config.value.guardWanted, shown)
+        }
         if (block != null && pkg != null && Settings.canDrawOverlays(this)) {
             BlockGate.current.value = BlockGate.Info(
+                pkg,
                 labelOf(pkg),
                 block,
                 formatResetTime(Store.config.value.resetMinute),

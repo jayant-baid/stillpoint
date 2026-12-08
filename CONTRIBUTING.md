@@ -11,7 +11,8 @@ Thanks for helping. You don't need to write code to contribute. These are all us
 
 This app holds powerful permissions, so these aren't up for negotiation in a pull request:
 
-1. **No internet access.** The `INTERNET` permission stays removed, and no feature may need it.
+1. **Internet only for lookups.** `Resolver` is the only code that may connect to anything, and only to
+   check site names for the adult site block.
 2. **No accessibility service, and no reading screen content.** Banking and UPI apps treat that
    permission as a fraud risk, and Paytm refused to run alongside it.
 3. **`WRITE_SECURE_SETTINGS` is used only for the colour filter.**

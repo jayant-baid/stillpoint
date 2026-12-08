@@ -2,9 +2,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Security: strip network access even if a library asks for it. Without the INTERNET
-         permission, Android itself stops this app from sending or receiving anything. -->
-    <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
+    <!-- Checks site names when adult sites are blocked, in Resolver and nowhere else. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <!-- Security: not needed, so stripped even if a library asks for it. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
 
     <!-- Lists installed apps so you can choose them. -->
@@ -63,6 +64,17 @@
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Counts foreground app time to enforce limits the user has set" />
+        </service>
+
+        <!-- Exported only because Android requires it, and only Android can connect. Handles site
+             lookups only. -->
+        <service
+            android:name=".service.DnsGuardService"
+            android:exported="true"
+            android:permission="android.permission.BIND_VPN_SERVICE">
+            <intent-filter>
+                <action android:name="android.net.VpnService" />
+            </intent-filter>
         </service>
 
         <!-- Exported only because Android requires it for these system broadcasts, which other

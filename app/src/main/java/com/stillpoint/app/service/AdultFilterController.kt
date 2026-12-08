@@ -5,12 +5,14 @@ import android.os.Build
 import android.provider.Settings
 import android.util.Log
 import com.stillpoint.app.core.AdultFilter
+import com.stillpoint.app.core.Dns
 import com.stillpoint.app.core.PrivateDns
 
 /**
- * Blocks adult sites by pointing Android's Private DNS at a filtering service. It needs no VPN and no
- * internet access, only the permission grayscale already uses. The person's own Private DNS is saved
- * first and put back when blocking is switched off. Call from the main thread only.
+ * Keeps Android's Private DNS from undermining the adult site block. While the VPN is filtering, strict
+ * Private DNS is switched to automatic, or lookups would go around it. While the VPN is off, Private DNS
+ * points at the family filter instead, so sites stay blocked. The person's own setting is saved first
+ * and put back when blocking is switched off. Call from the main thread only.
  */
 object AdultFilterController {
     private const val TAG = "AdultFilter"
@@ -38,7 +40,11 @@ object AdultFilterController {
                         .putBoolean(KEY_ACTIVE, true)
                         .apply()
                 }
-                if (!AdultFilter.isOn(current)) write(context, AdultFilter.DNS)
+                if (DnsGuardState.running) {
+                    if (AdultFilter.wouldSkipVpn(current)) write(context, AdultFilter.automatic)
+                } else if (!AdultFilter.isOn(current)) {
+                    write(context, AdultFilter.DNS)
+                }
             } else if (active) {
                 val saved = PrivateDns(
                     prefs.getString(KEY_SAVED_MODE, null),
@@ -54,10 +60,20 @@ object AdultFilterController {
 
     /** Whether the phone is really using the filter, whatever the switch says. */
     fun isApplied(context: Context): Boolean = try {
-        isSupported && AdultFilter.isOn(read(context))
+        val current = read(context)
+        isSupported && if (DnsGuardState.running) !AdultFilter.wouldSkipVpn(current) else AdultFilter.isOn(current)
     } catch (e: SecurityException) {
         Log.w(TAG, "Could not read Private DNS", e)
         false
+    }
+
+    /** The NextDNS profile the phone used before, to save typing it in. */
+    fun suggestedNextDnsId(context: Context): String? = try {
+        val saved = context.getSharedPreferences("adult_filter", Context.MODE_PRIVATE).getString(KEY_SAVED_HOST, null)
+        (saved ?: read(context).host)?.let(Dns::nextDnsId)
+    } catch (e: SecurityException) {
+        Log.w(TAG, "Could not read Private DNS", e)
+        null
     }
 
     private fun read(context: Context) = PrivateDns(
