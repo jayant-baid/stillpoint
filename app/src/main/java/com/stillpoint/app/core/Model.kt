@@ -25,6 +25,8 @@ data class Config(
     val lockExhausted: Boolean = false,
     /** When all limits reset, in minutes after midnight. 360 means 6:00 AM. */
     val resetMinute: Int = 0,
+    /** Whether adult websites are blocked across the phone. */
+    val blockAdultSites: Boolean = false,
 )
 
 /** Why an app is blocked. */

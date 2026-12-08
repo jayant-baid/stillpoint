@@ -60,6 +60,8 @@ class StillpointService : Service() {
             detectForeground()
             accrue()
             Store.endPauses()
+            // Puts the filter back if it was changed in Android's settings.
+            AdultFilterController.sync(this@StillpointService, Store.config.value.blockAdultSites)
             apply()
             val now = SystemClock.elapsedRealtime()
             if (now - lastSave >= SAVE_INTERVAL_MS) {
@@ -271,7 +273,9 @@ class StillpointService : Service() {
         private const val MAX_ACCRUAL_MS = 5_000L
 
         fun start(context: Context) {
-            if (!hasUsageAccess(context)) return
+            Store.init(context)
+            // Guarding the adult site filter doesn't need usage access, but counting time does.
+            if (!hasUsageAccess(context) && !Store.config.value.blockAdultSites) return
             try {
                 ContextCompat.startForegroundService(
                     context,

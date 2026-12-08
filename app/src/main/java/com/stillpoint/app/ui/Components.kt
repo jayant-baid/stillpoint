@@ -1,6 +1,5 @@
 package com.stillpoint.app.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -16,29 +15,42 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.stillpoint.app.R
 import com.stillpoint.app.core.formatMinutes
+import com.stillpoint.app.core.formatUsage
 import com.stillpoint.app.data.InstalledApp
 import kotlin.math.roundToInt
 
@@ -48,7 +60,11 @@ private const val LIMIT_STEP = 5
 private const val WARNING_FRACTION = 0.8f
 private val Presets = listOf(15, 30, 60, 120)
 
+/** Where text starts on a page. */
 val PageGutter = 20.dp
+
+/** Where cards and lists start, a little outside the text. */
+val PageMargin = 12.dp
 
 private val GrayIcon = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
 
@@ -62,23 +78,113 @@ fun Muted(text: String, modifier: Modifier = Modifier) {
     )
 }
 
+/** The top of a page: settings on a main page, or Back on a page opened from one. */
 @Composable
-fun ScreenTitle(text: String) {
-    Text(
-        text,
-        style = MaterialTheme.typography.headlineLarge,
-        modifier = Modifier.padding(start = PageGutter, end = PageGutter, top = 28.dp, bottom = 12.dp),
-    )
+fun PageHeader(title: String, onSettings: (() -> Unit)? = null, onBack: (() -> Unit)? = null) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 72.dp)
+            .padding(start = if (onBack == null) PageGutter else 8.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (onBack != null) {
+            IconButton(onBack) { Icon(painterResource(R.drawable.ic_back), contentDescription = "Back") }
+        }
+        Text(title, style = MaterialTheme.typography.headlineLarge, modifier = Modifier.weight(1f))
+        if (onSettings != null) {
+            IconButton(onSettings) {
+                Icon(
+                    painterResource(R.drawable.ic_settings),
+                    contentDescription = "Settings",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
 }
 
 @Composable
 fun SectionLabel(text: String, modifier: Modifier = Modifier) {
     Text(
-        text.uppercase(),
-        style = MaterialTheme.typography.labelSmall,
+        text,
+        style = MaterialTheme.typography.labelLarge,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = modifier.padding(start = PageGutter, end = PageGutter, top = 28.dp, bottom = 8.dp),
+        modifier = modifier.padding(start = PageGutter, end = PageGutter, top = 24.dp, bottom = 8.dp),
     )
+}
+
+/** Joins rows into one block: big corners at its ends, small ones between, and a thin gap. */
+@Composable
+fun Modifier.listRow(index: Int, count: Int, onClick: (() -> Unit)? = null): Modifier {
+    val top = if (index == 0) 20.dp else 4.dp
+    val bottom = if (index == count - 1) 20.dp else 4.dp
+    return padding(horizontal = PageMargin, vertical = 1.dp)
+        .clip(RoundedCornerShape(top, top, bottom, bottom))
+        .background(MaterialTheme.colorScheme.surfaceContainer)
+        .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+}
+
+/** A card that stands alone. */
+@Composable
+fun Modifier.card(onClick: (() -> Unit)? = null): Modifier =
+    padding(horizontal = PageMargin, vertical = 5.dp)
+        .clip(MaterialTheme.shapes.large)
+        .background(MaterialTheme.colorScheme.surfaceContainer)
+        .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+
+/** A setting with a switch. Tapping anywhere on it asks to change it. */
+@Composable
+fun SwitchCard(
+    title: String,
+    body: String,
+    checked: Boolean,
+    onToggle: () -> Unit,
+    enabled: Boolean = true,
+    warning: String? = null,
+) {
+    Row(
+        Modifier
+            .card()
+            .toggleable(checked, enabled = enabled, role = Role.Switch, onValueChange = { onToggle() })
+            .fillMaxWidth()
+            .padding(20.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f).padding(end = 16.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            Muted(body, Modifier.padding(top = 4.dp))
+            if (warning != null) {
+                Text(
+                    warning,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
+        }
+        Switch(checked = checked, onCheckedChange = null, enabled = enabled)
+    }
+}
+
+/** How far through a fixed number of steps someone is. */
+@Composable
+fun StepBar(done: Int, total: Int, label: String, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    Column(modifier) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            repeat(total) { step ->
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .height(6.dp)
+                        .clip(CircleShape)
+                        .background(if (step < done) colors.primary else colors.surfaceVariant),
+                )
+            }
+        }
+        Text(label, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 8.dp))
+    }
 }
 
 /** Whether this much of a limit is enough to bring out the signal colour. */
@@ -90,24 +196,54 @@ fun isRunningOut(usedMs: Long, limitMinutes: Int): Boolean =
 fun UsageBar(usedMs: Long, limitMinutes: Int, modifier: Modifier = Modifier) {
     val fraction = (usedMs.toFloat() / (limitMinutes * 60_000f)).coerceIn(0f, 1f)
     val colors = MaterialTheme.colorScheme
-    Box(modifier.fillMaxWidth().height(3.dp).background(colors.outlineVariant)) {
+    Box(modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(colors.surfaceVariant)) {
         Box(
             Modifier
                 .fillMaxWidth(fraction)
-                .height(3.dp)
-                .background(if (isRunningOut(usedMs, limitMinutes)) colors.error else colors.onBackground),
+                .height(6.dp)
+                .clip(CircleShape)
+                .background(if (isRunningOut(usedMs, limitMinutes)) colors.error else colors.primary),
         )
     }
 }
 
+/** Time used out of a limit, such as "12m / 30m". */
 @Composable
-fun AppIcon(icon: ImageBitmap, modifier: Modifier = Modifier, colorful: Boolean = false) {
+fun LimitText(usedMs: Long, limitMinutes: Int) {
+    val colors = MaterialTheme.colorScheme
+    Text(
+        "${formatUsage(usedMs)} / ${formatMinutes(limitMinutes)}",
+        style = MaterialTheme.typography.bodyMedium,
+        color = if (isRunningOut(usedMs, limitMinutes)) colors.error else colors.onSurfaceVariant,
+    )
+}
+
+/** An app's icon in its own colours, or [gray] when the app is out of time or opens in grayscale. */
+@Composable
+fun AppIcon(icon: ImageBitmap, modifier: Modifier = Modifier, gray: Boolean = false) {
     Image(
         icon,
         contentDescription = null,
         modifier = modifier.size(40.dp),
-        colorFilter = if (colorful) null else GrayIcon,
+        colorFilter = if (gray) GrayIcon else null,
+        alpha = if (gray) 0.6f else 1f,
     )
+}
+
+/** Up to four of a group's apps, in the space of one icon. */
+@Composable
+fun GroupIcon(apps: List<InstalledApp>, isGray: (InstalledApp) -> Boolean) {
+    Column(
+        Modifier.size(40.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        apps.take(4).chunked(2).forEach { pair ->
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                pair.forEach { AppIcon(it.icon, Modifier.size(18.dp), gray = isGray(it)) }
+            }
+        }
+    }
 }
 
 @Composable
@@ -115,18 +251,18 @@ fun AppRow(
     app: InstalledApp,
     subtitle: String?,
     modifier: Modifier = Modifier,
-    colorfulIcon: Boolean = false,
+    grayIcon: Boolean = false,
     trailing: @Composable RowScope.() -> Unit,
 ) {
     Row(
         modifier
             .fillMaxWidth()
             .heightIn(min = 64.dp)
-            .padding(horizontal = PageGutter, vertical = 12.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        AppIcon(app.icon, colorful = colorfulIcon)
+        AppIcon(app.icon, gray = grayIcon)
         Column(Modifier.weight(1f)) {
             Text(
                 app.label,
@@ -140,15 +276,7 @@ fun AppRow(
     }
 }
 
-@Composable
-fun Hairline() {
-    HorizontalDivider(
-        modifier = Modifier.padding(horizontal = PageGutter),
-        color = MaterialTheme.colorScheme.outlineVariant,
-    )
-}
-
-/** An underlined text field that matches the app's flat rows. */
+/** A soft, filled text field. */
 @Composable
 fun LineField(
     value: String,
@@ -165,29 +293,32 @@ fun LineField(
         singleLine = true,
         keyboardOptions = keyboardOptions,
         keyboardActions = keyboardActions,
-        cursorBrush = SolidColor(colors.onBackground),
+        cursorBrush = SolidColor(colors.primary),
         textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface),
         modifier = modifier.fillMaxWidth(),
         decorationBox = { inner ->
-            Column {
-                Box(Modifier.padding(vertical = 12.dp)) {
-                    if (value.isEmpty()) Muted(placeholder)
-                    inner()
-                }
-                HorizontalDivider(color = colors.onBackground)
+            Box(
+                Modifier
+                    .clip(MaterialTheme.shapes.medium)
+                    .background(colors.surfaceVariant)
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+            ) {
+                if (value.isEmpty()) Muted(placeholder)
+                inner()
             }
         },
     )
 }
 
-/** The main action on a page: solid ink, full width. */
+/** The main action on a page: solid colour, full width. */
 @Composable
 fun InkButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
     val colors = MaterialTheme.colorScheme
     Box(
         modifier
             .fillMaxWidth()
-            .background(if (enabled) colors.onBackground else colors.outlineVariant)
+            .clip(CircleShape)
+            .background(if (enabled) colors.primary else colors.surfaceVariant)
             .clickable(enabled = enabled, onClick = onClick)
             .padding(vertical = 16.dp),
         contentAlignment = Alignment.Center,
@@ -195,7 +326,7 @@ fun InkButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, 
         Text(
             text,
             style = MaterialTheme.typography.labelLarge,
-            color = if (enabled) colors.background else colors.onSurfaceVariant,
+            color = if (enabled) colors.onPrimary else colors.onSurfaceVariant,
         )
     }
 }
@@ -206,11 +337,12 @@ fun TextAction(text: String, onClick: () -> Unit, modifier: Modifier = Modifier)
     Text(
         text,
         style = MaterialTheme.typography.labelLarge,
-        modifier = modifier.clickable(onClick = onClick).padding(vertical = 12.dp),
+        color = MaterialTheme.colorScheme.primary,
+        modifier = modifier.clickable(onClick = onClick).padding(vertical = 14.dp),
     )
 }
 
-/** A row of equal-width choices, with the selected one in solid ink. */
+/** A row of equal-width choices, with the selected one in solid colour. */
 @Composable
 fun ChoiceRow(choices: List<Int>, selected: Int?, label: (Int) -> String, onSelect: (Int) -> Unit) {
     val colors = MaterialTheme.colorScheme
@@ -220,7 +352,8 @@ fun ChoiceRow(choices: List<Int>, selected: Int?, label: (Int) -> String, onSele
             Box(
                 Modifier
                     .weight(1f)
-                    .background(if (active) colors.onBackground else colors.outlineVariant)
+                    .clip(MaterialTheme.shapes.small)
+                    .background(if (active) colors.primary else colors.surfaceVariant)
                     .clickable { onSelect(choice) }
                     .padding(vertical = 12.dp),
                 contentAlignment = Alignment.Center,
@@ -228,7 +361,7 @@ fun ChoiceRow(choices: List<Int>, selected: Int?, label: (Int) -> String, onSele
                 Text(
                     label(choice),
                     style = MaterialTheme.typography.labelLarge,
-                    color = if (active) colors.background else colors.onBackground,
+                    color = if (active) colors.onPrimary else colors.onBackground,
                 )
             }
         }
@@ -238,11 +371,10 @@ fun ChoiceRow(choices: List<Int>, selected: Int?, label: (Int) -> String, onSele
 /** A pop-up. It never closes from a stray tap outside, only from Back or its own buttons. */
 @Composable
 fun Popup(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
-    val colors = MaterialTheme.colorScheme
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(dismissOnClickOutside = false)) {
-        Surface(color = colors.background, border = BorderStroke(1.dp, colors.outlineVariant)) {
+        Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = MaterialTheme.shapes.extraLarge) {
             Column(
-                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(PageGutter),
+                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp),
                 content = content,
             )
         }
@@ -250,8 +382,29 @@ fun Popup(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
 }
 
 @Composable
+fun sliderColors() = SliderDefaults.colors(
+    inactiveTrackColor = MaterialTheme.colorScheme.surfaceVariant,
+    activeTickColor = Color.Transparent,
+    inactiveTickColor = Color.Transparent,
+)
+
+/** A panel that slides up from the bottom. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun BottomSheet(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        scrimColor = Color.Black.copy(alpha = 0.5f),
+        dragHandle = null,
+    ) {
+        Column(Modifier.fillMaxWidth().padding(24.dp), content = content)
+    }
+}
+
+@Composable
 fun LimitPicker(minutes: Int, onChange: (Int) -> Unit, modifier: Modifier = Modifier) {
-    val colors = MaterialTheme.colorScheme
     Column(modifier) {
         Text(formatMinutes(minutes), style = MaterialTheme.typography.displayLarge)
         Slider(
@@ -259,13 +412,7 @@ fun LimitPicker(minutes: Int, onChange: (Int) -> Unit, modifier: Modifier = Modi
             onValueChange = { onChange(it.roundToInt()) },
             valueRange = MIN_LIMIT.toFloat()..MAX_LIMIT.toFloat(),
             steps = (MAX_LIMIT - MIN_LIMIT) / LIMIT_STEP - 1,
-            colors = SliderDefaults.colors(
-                thumbColor = colors.onBackground,
-                activeTrackColor = colors.onBackground,
-                inactiveTrackColor = colors.outlineVariant,
-                activeTickColor = Color.Transparent,
-                inactiveTickColor = Color.Transparent,
-            ),
+            colors = sliderColors(),
         )
         ChoiceRow(Presets, minutes, ::formatMinutes, onChange)
     }

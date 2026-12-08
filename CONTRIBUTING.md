@@ -50,8 +50,10 @@ phone and Android version you used.
 
 ## Design
 
-Black and white throughout. `colorScheme.error` is the one colour, and it only ever means that time
-is running out or has run out. Please keep it that way, and avoid decorative animation.
+Quiet greens, so that app icons are the brightest thing on the page. An icon turns gray only when its
+app is out of time, or on the Grayscale page when it opens without colour. `colorScheme.error` only
+ever means that time is running out, has run out, or something went wrong. Please keep it that way,
+and avoid decorative animation.
 
 ## Testing pitfalls
 

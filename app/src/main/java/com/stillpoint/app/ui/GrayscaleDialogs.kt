@@ -21,6 +21,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.stillpoint.app.core.MAX_PAUSE_MINUTES
 import com.stillpoint.app.core.MIN_PAUSE_MINUTES
+import com.stillpoint.app.core.PuzzleRun
 import com.stillpoint.app.core.Puzzles
 import com.stillpoint.app.core.formatMinutes
 
@@ -30,36 +31,61 @@ private const val MAX_PAUSE_DIGITS = 3
 
 private fun digits(text: String, max: Int) = text.filter { it in '0'..'9' }.take(max)
 
-/** Stands in the way of switching a protection off. A wrong answer brings a different puzzle. */
+/** Stands in the way of switching a protection off. A wrong answer starts over with a new puzzle. */
 @Composable
-fun PuzzleDialog(title: String, keepLabel: String, onSolved: () -> Unit, onDismiss: () -> Unit) {
-    var puzzle by remember { mutableStateOf(Puzzles.next()) }
+fun PuzzleDialog(
+    title: String,
+    keepLabel: String,
+    onSolved: () -> Unit,
+    onDismiss: () -> Unit,
+    puzzles: Int = 1,
+) {
+    var run by remember { mutableStateOf(PuzzleRun(puzzles)) }
     var answer by remember { mutableStateOf("") }
     var message by remember { mutableStateOf<String?>(null) }
 
-    fun startOver(reason: String) {
-        puzzle = Puzzles.next()
-        answer = ""
-        message = reason
-    }
 
     fun submit() {
-        when {
-            answer.isEmpty() -> return
-            Puzzles.isCorrect(puzzle, answer) -> onSolved()
-            else -> startOver("That's not right. Here's a new puzzle.")
+        if (answer.isEmpty()) return
+        val correct = Puzzles.isCorrect(run.current, answer)
+        run = run.answer(answer)
+        answer = ""
+        message = when {
+            correct -> null
+            puzzles > 1 -> "That's not right. Back to puzzle 1 of $puzzles."
+            else -> "That's not right. Here's a new puzzle."
         }
+        if (run.isFinished) onSolved()
     }
 
     // Leaving for a calculator or a chatbot means a different puzzle on the way back.
-    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { startOver("You left, so here's a new puzzle.") }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+        run = run.restarted()
+        answer = ""
+        message = if (puzzles > 1) "You left, so it's back to puzzle 1." else "You left, so here's a new puzzle."
+    }
 
     Popup(onDismiss) {
         Text(title, style = MaterialTheme.typography.titleMedium)
-        Muted("Solve this puzzle to switch it off. Paper is fine.", Modifier.padding(top = 4.dp))
-        Muted(puzzle.instruction, Modifier.padding(top = 24.dp))
+        Muted(
+            if (puzzles > 1) {
+                "Solve $puzzles puzzles in a row to switch it off. Paper is fine."
+            } else {
+                "Solve this puzzle to switch it off. Paper is fine."
+            },
+            Modifier.padding(top = 4.dp),
+        )
+        if (puzzles > 1) {
+            StepBar(
+                done = run.solved.size,
+                total = puzzles,
+                label = "Puzzle ${run.solved.size + 1} of $puzzles",
+                modifier = Modifier.padding(top = 20.dp),
+            )
+        }
+        Muted(run.current.instruction, Modifier.padding(top = 20.dp))
         Text(
-            puzzle.question,
+            run.current.question,
             style = MaterialTheme.typography.titleMedium,
             modifier = Modifier.padding(top = 4.dp, bottom = 8.dp),
         )

@@ -53,6 +53,10 @@ object LimitEngine {
         config.appLimits.keys.any { isAppLocked(it, config, usageMs) } ||
             config.groups.any { isGroupLocked(it, config, usageMs) }
 
+    /** Whether [pkg] has no time left today, from its own limit or a group's. */
+    fun isUsedUp(pkg: String, config: Config, usageMs: Map<String, Long>): Boolean =
+        blockReason(pkg, config, usageMs) != null
+
     private fun blockReason(pkg: String, config: Config, usageMs: Map<String, Long>): BlockReason? {
         config.appLimits[pkg]?.let { minutes ->
             if ((usageMs[pkg] ?: 0L) >= minutes * MS_PER_MINUTE) return BlockReason.AppLimit(minutes)

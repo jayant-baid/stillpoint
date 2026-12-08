@@ -1,19 +1,22 @@
 package com.stillpoint.app.ui
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -22,21 +25,80 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.stillpoint.app.core.Config
 import com.stillpoint.app.core.LimitEngine
-import com.stillpoint.app.core.formatMinutes
 import com.stillpoint.app.core.formatResetTime
 import com.stillpoint.app.core.formatUsage
 import com.stillpoint.app.data.InstalledApp
 import com.stillpoint.app.data.Store
-import java.time.LocalDate
-import java.time.format.DateTimeFormatter
 
-private val DateLine = DateTimeFormatter.ofPattern("EEEE d MMMM")
+enum class LimitsView(val title: String) { Apps("Apps"), Groups("Groups") }
+
+/** Every limit there is to set: one app at a time, or shared by a group. */
+@Composable
+fun LimitsScreen(
+    view: LimitsView,
+    onViewChange: (LimitsView) -> Unit,
+    apps: List<InstalledApp>?,
+    config: Config,
+    usage: Map<String, Long>,
+    editingGroup: Boolean,
+    onEditingGroupChange: (Boolean) -> Unit,
+    onOpenSettings: () -> Unit,
+) {
+    Column(Modifier.fillMaxSize()) {
+        if (!editingGroup) {
+            PageHeader("Limits", onSettings = onOpenSettings)
+            ViewSwitch(view, onViewChange)
+        }
+        Box(Modifier.weight(1f)) {
+            when (view) {
+                LimitsView.Apps -> AppLimits(apps, config, usage)
+                LimitsView.Groups -> GroupsScreen(apps, config, usage, onEditingGroupChange)
+            }
+        }
+    }
+}
 
 @Composable
-fun TodayScreen(apps: List<InstalledApp>?, config: Config, usage: Map<String, Long>) {
+private fun ViewSwitch(selected: LimitsView, onSelect: (LimitsView) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        Modifier
+            .padding(start = PageMargin, end = PageMargin, bottom = 12.dp)
+            .fillMaxWidth()
+            .clip(CircleShape)
+            .background(colors.surfaceVariant)
+            .padding(4.dp)
+            .selectableGroup(),
+    ) {
+        LimitsView.entries.forEach { view ->
+            val active = view == selected
+            Box(
+                Modifier
+                    .weight(1f)
+                    .clip(CircleShape)
+                    .background(if (active) colors.surfaceContainer else Color.Transparent)
+                    .selectable(active, role = Role.Tab, onClick = { onSelect(view) })
+                    .padding(vertical = 12.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    view.title,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (active) colors.onBackground else colors.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AppLimits(apps: List<InstalledApp>?, config: Config, usage: Map<String, Long>) {
     var query by remember { mutableStateOf("") }
     var editing by remember { mutableStateOf<InstalledApp?>(null) }
     val shown = apps.orEmpty().matching(query)
@@ -46,79 +108,69 @@ fun TodayScreen(apps: List<InstalledApp>?, config: Config, usage: Map<String, Lo
 
     LazyColumn(Modifier.fillMaxSize()) {
         item {
-            Column(Modifier.padding(start = PageGutter, end = PageGutter, top = 28.dp, bottom = 20.dp)) {
-                Text(
-                    LocalDate.now().format(DateLine).uppercase(),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(formatUsage(usage.values.sum()), style = MaterialTheme.typography.displayLarge)
-                Muted("in apps today")
-            }
-        }
-        item {
-            LineField(query, { query = it }, "Search apps", Modifier.padding(horizontal = PageGutter))
+            LineField(query, { query = it }, "Search apps", Modifier.padding(horizontal = PageMargin))
         }
         if (apps == null) {
             item { Muted("Loading your apps", Modifier.padding(PageGutter)) }
+        } else if (shown.isEmpty()) {
+            item { Muted("No app has that name.", Modifier.padding(PageGutter)) }
         }
         if (limited.isNotEmpty()) {
-            item { SectionLabel("With limits") }
-            items(limited, key = { it.pkg }) { app ->
+            item { SectionLabel("With a limit") }
+            itemsIndexed(limited, key = { _, app -> app.pkg }) { index, app ->
                 val limit = config.appLimits.getValue(app.pkg)
                 val used = usage[app.pkg] ?: 0L
-                AppRow(app, subtitle = null, Modifier.clickable { editing = app }) {
-                    Text(
-                        "${formatUsage(used)} / ${formatMinutes(limit)}",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = if (isRunningOut(used, limit)) {
-                            MaterialTheme.colorScheme.error
-                        } else {
-                            MaterialTheme.colorScheme.onBackground
-                        },
-                    )
+                Column(Modifier.listRow(index, limited.size) { editing = app }) {
+                    AppRow(app, subtitle = null, grayIcon = LimitEngine.isUsedUp(app.pkg, config, usage)) {
+                        LimitText(used, limit)
+                    }
+                    UsageBar(used, limit, Modifier.padding(start = 72.dp, end = 16.dp, bottom = 14.dp))
                 }
-                UsageBar(used, limit, Modifier.padding(horizontal = PageGutter))
             }
         }
         if (others.isNotEmpty()) {
             item { SectionLabel(if (limited.isEmpty()) "Tap an app to set a limit" else "No limit") }
-            items(others, key = { it.pkg }) { app ->
+            itemsIndexed(others, key = { _, app -> app.pkg }) { index, app ->
                 val used = usage[app.pkg] ?: 0L
                 AppRow(
                     app,
-                    subtitle = null,
-                    Modifier.clickable { editing = app },
+                    subtitle = if (LimitEngine.isUsedUp(app.pkg, config, usage)) "Its group is out of time" else null,
+                    Modifier.listRow(index, others.size) { editing = app },
+                    // Its group can be out of time even when the app has no limit of its own.
+                    grayIcon = LimitEngine.isUsedUp(app.pkg, config, usage),
                 ) {
                     if (used > 0) Muted(formatUsage(used))
                 }
-                Hairline()
             }
         }
+        item { Spacer(Modifier.height(16.dp)) }
     }
 
-    editing?.let { app ->
-        LimitSheet(
-            app = app,
-            current = config.appLimits[app.pkg],
-            strict = config.lockExhausted && app.pkg in config.appLimits,
-            canSave = { LimitEngine.canSetAppLimit(app.pkg, it, config, usage) },
-            locked = LimitEngine.isAppLocked(app.pkg, config, usage),
-            resetLabel = formatResetTime(config.resetMinute),
-            onDismiss = { editing = null },
-            onSave = { minutes ->
-                Store.updateConfig { it.copy(appLimits = it.appLimits + (app.pkg to minutes)) }
-                editing = null
-            },
-            onRemove = {
-                Store.updateConfig { it.copy(appLimits = it.appLimits - app.pkg) }
-                editing = null
-            },
-        )
-    }
+    editing?.let { app -> EditLimit(app, config, usage, onDone = { editing = null }) }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** The sheet for one app's limit, saving whatever is chosen. */
+@Composable
+fun EditLimit(app: InstalledApp, config: Config, usage: Map<String, Long>, onDone: () -> Unit) {
+    LimitSheet(
+        app = app,
+        current = config.appLimits[app.pkg],
+        strict = config.lockExhausted && app.pkg in config.appLimits,
+        canSave = { LimitEngine.canSetAppLimit(app.pkg, it, config, usage) },
+        locked = LimitEngine.isAppLocked(app.pkg, config, usage),
+        resetLabel = formatResetTime(config.resetMinute),
+        onDismiss = onDone,
+        onSave = { minutes ->
+            Store.updateConfig { it.copy(appLimits = it.appLimits + (app.pkg to minutes)) }
+            onDone()
+        },
+        onRemove = {
+            Store.updateConfig { it.copy(appLimits = it.appLimits - app.pkg) }
+            onDone()
+        },
+    )
+}
+
 @Composable
 private fun LimitSheet(
     app: InstalledApp,
@@ -132,14 +184,8 @@ private fun LimitSheet(
     onRemove: () -> Unit,
 ) {
     var minutes by remember { mutableIntStateOf(current ?: 30) }
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MaterialTheme.colorScheme.background,
-        scrimColor = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.4f),
-        dragHandle = null,
-    ) {
-        Column(Modifier.fillMaxWidth().padding(PageGutter)) {
+    BottomSheet(onDismiss) {
+        Column {
             Text(app.label, style = MaterialTheme.typography.titleMedium)
             if (locked) {
                 Text(
@@ -149,7 +195,7 @@ private fun LimitSheet(
                     modifier = Modifier.padding(top = 16.dp),
                 )
                 Muted(
-                    "This limit has run out, and the lock in Settings keeps it in place until limits reset.",
+                    "This limit has run out, and the lock in Protect keeps it in place until limits reset.",
                     Modifier.padding(top = 4.dp, bottom = 20.dp),
                 )
                 InkButton("Close", onDismiss)
@@ -158,7 +204,7 @@ private fun LimitSheet(
                 LimitPicker(minutes, { minutes = it })
                 if (strict) {
                     Muted(
-                        "The lock is on, so this limit can only be made shorter. To raise or remove it, switch off the lock in Settings.",
+                        "The lock is on, so this limit can only be made shorter. To raise or remove it, switch off the lock in Protect.",
                         Modifier.padding(top = 16.dp),
                     )
                 }

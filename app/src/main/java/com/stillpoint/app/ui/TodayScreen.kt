@@ -1,0 +1,219 @@
+package com.stillpoint.app.ui
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.stillpoint.app.core.Config
+import com.stillpoint.app.core.LimitEngine
+import com.stillpoint.app.core.formatResetTime
+import com.stillpoint.app.core.formatUsage
+import com.stillpoint.app.data.InstalledApp
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+
+private val DateLine = DateTimeFormatter.ofPattern("EEEE d MMMM")
+private const val MAX_RINGS = 3
+private const val MAX_OTHERS = 6
+
+/** An app or a group with a limit. A group has no app of its own to edit. */
+private data class LimitLine(
+    val key: String,
+    val label: String,
+    val usedMs: Long,
+    val minutes: Int,
+    val app: InstalledApp?,
+    val members: List<InstalledApp>,
+) {
+    val fraction: Float get() = usedMs / (minutes * 60_000f)
+}
+
+@Composable
+fun TodayScreen(
+    apps: List<InstalledApp>?,
+    config: Config,
+    usage: Map<String, Long>,
+    onOpenSettings: () -> Unit,
+    onOpenApps: () -> Unit,
+    onOpenGroups: () -> Unit,
+) {
+    var editing by remember { mutableStateOf<InstalledApp?>(null) }
+    val loaded = apps.orEmpty()
+    val byPackage = remember(loaded) { loaded.associateBy { it.pkg } }
+    val appLines = config.appLimits.mapNotNull { (pkg, minutes) ->
+        byPackage[pkg]?.let { LimitLine("app:$pkg", it.label, usage[pkg] ?: 0L, minutes, it, emptyList()) }
+    }
+    val groupLines = config.groups.map { group ->
+        LimitLine(
+            "group:${group.id}",
+            group.name,
+            LimitEngine.groupUsageMs(group, usage),
+            group.minutes,
+            null,
+            group.packages.mapNotNull { byPackage[it] }.sortedBy { it.label.lowercase() },
+        )
+    }
+    // Closest to running out first, which is also the order of the rings.
+    val lines = (appLines + groupLines).sortedWith(compareBy({ -it.fraction }, { it.label.lowercase() }))
+    val others = loaded
+        .filter { it.pkg !in config.appLimits && (usage[it.pkg] ?: 0L) > 0L }
+        .sortedByDescending { usage[it.pkg] ?: 0L }
+        .take(MAX_OTHERS)
+
+    LazyColumn(Modifier.fillMaxSize()) {
+        item { PageHeader("Today", onSettings = onOpenSettings) }
+        item { DayPanel(usage.values.sum(), lines.take(MAX_RINGS), formatResetTime(config.resetMinute)) }
+        if (apps == null) {
+            item { Muted("Loading your apps", Modifier.padding(PageGutter)) }
+        }
+        if (lines.isNotEmpty()) {
+            item { SectionLabel("Your limits") }
+            itemsIndexed(lines, key = { _, line -> line.key }) { index, line ->
+                LimitRow(
+                    line,
+                    config,
+                    usage,
+                    Modifier.listRow(index, lines.size) {
+                        if (line.app != null) editing = line.app else onOpenGroups()
+                    },
+                )
+            }
+        }
+        if (others.isNotEmpty()) {
+            item { SectionLabel(if (lines.isEmpty()) "Used today" else "Also used today") }
+            itemsIndexed(others, key = { _, app -> "other:${app.pkg}" }) { index, app ->
+                AppRow(
+                    app,
+                    subtitle = if (LimitEngine.isUsedUp(app.pkg, config, usage)) "Its group is out of time" else null,
+                    Modifier.listRow(index, others.size) { editing = app },
+                    grayIcon = LimitEngine.isUsedUp(app.pkg, config, usage),
+                ) { Muted(formatUsage(usage[app.pkg] ?: 0L)) }
+            }
+        }
+        if (apps != null) {
+            item {
+                TextAction(
+                    if (lines.isEmpty()) "Choose apps to limit" else "See all apps",
+                    onOpenApps,
+                    Modifier.padding(horizontal = PageGutter, vertical = 8.dp),
+                )
+            }
+        }
+    }
+
+    editing?.let { app -> EditLimit(app, config, usage, onDone = { editing = null }) }
+}
+
+/**
+ * Today's total, next to a ring for each of the limits closest to running out. The rings spread from
+ * a still point in the middle, and each fills as its time is used.
+ */
+@Composable
+private fun DayPanel(totalMs: Long, lines: List<LimitLine>, resetLabel: String) {
+    val panel = panelColors()
+    Row(
+        Modifier
+            .padding(horizontal = PageMargin)
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.extraLarge)
+            .background(panel.background)
+            .padding(24.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(LocalDate.now().format(DateLine), style = MaterialTheme.typography.bodyMedium, color = panel.muted)
+            Text(
+                formatUsage(totalMs),
+                style = MaterialTheme.typography.displayLarge,
+                color = panel.content,
+                modifier = Modifier.padding(vertical = 4.dp),
+            )
+            val closest = lines.firstOrNull()
+            Text(
+                when {
+                    closest == null -> "in apps. No limits set yet"
+                    closest.fraction >= 1f -> "in apps. ${closest.label} is done until $resetLabel"
+                    else -> {
+                        val left = closest.minutes * 60_000L - closest.usedMs
+                        "in apps. ${closest.label} has ${formatUsage(left)} left"
+                    }
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = panel.muted,
+            )
+        }
+        Canvas(Modifier.size(116.dp)) {
+            val stroke = 9.dp.toPx()
+            val step = 15.dp.toPx()
+            drawCircle(panel.content, radius = 6.dp.toPx())
+            repeat(MAX_RINGS) { ring ->
+                val radius = (size.minDimension - stroke) / 2 - ring * step
+                drawCircle(panel.track, radius, style = Stroke(stroke))
+                val line = lines.getOrNull(ring) ?: return@repeat
+                if (line.usedMs > 0) {
+                    drawArc(
+                        color = if (isRunningOut(line.usedMs, line.minutes)) panel.signal else panel.content,
+                        startAngle = -90f,
+                        sweepAngle = 360f * line.fraction.coerceIn(0f, 1f),
+                        useCenter = false,
+                        topLeft = Offset(center.x - radius, center.y - radius),
+                        size = Size(radius * 2, radius * 2),
+                        style = Stroke(stroke, cap = StrokeCap.Round),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LimitRow(line: LimitLine, config: Config, usage: Map<String, Long>, modifier: Modifier) {
+    Row(
+        modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        if (line.app != null) {
+            AppIcon(line.app.icon, gray = LimitEngine.isUsedUp(line.app.pkg, config, usage))
+        } else {
+            GroupIcon(line.members) { LimitEngine.isUsedUp(it.pkg, config, usage) }
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    line.label,
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.weight(1f).padding(end = 12.dp),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                LimitText(line.usedMs, line.minutes)
+            }
+            UsageBar(line.usedMs, line.minutes)
+        }
+    }
+}

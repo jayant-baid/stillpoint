@@ -10,14 +10,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -27,12 +24,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.stillpoint.app.R
 import com.stillpoint.app.core.Config
-import com.stillpoint.app.core.LimitEngine
 import com.stillpoint.app.core.formatResetTime
 import com.stillpoint.app.data.Store
 import kotlin.math.roundToInt
@@ -47,6 +46,7 @@ data class SetupState(
         get() = listOf(usageAccess, canShowStopScreen, grayscaleAllowed, !developerOptionsOn).count { !it }
 }
 
+private const val SETUP_STEPS = 4
 private const val RESET_STEP = 15
 private const val MINUTES_PER_DAY = 24 * 60
 private val ResetPresets = listOf(0, 4 * 60, 6 * 60, 8 * 60)
@@ -58,20 +58,19 @@ const val GRANT_COMMAND =
 fun SettingsScreen(
     setup: SetupState,
     config: Config,
-    usage: Map<String, Long>,
     versionName: String,
     onOpenUsageAccess: () -> Unit,
     onOpenDisplayOver: () -> Unit,
     onOpenDeveloperOptions: () -> Unit,
     onCopyCommand: () -> Unit,
+    onBack: () -> Unit,
+    showSetup: Boolean,
 ) {
-    val anyLocked = LimitEngine.anyLocked(config, usage)
     var pickingReset by remember { mutableStateOf(false) }
-    var unlocking by remember { mutableStateOf(false) }
-    // Starts open only while limits can't work yet. After that it just takes up room.
-    var setupOpen by rememberSaveable { mutableStateOf(!setup.usageAccess || !setup.canShowStopScreen) }
+    // Starts open only when sent here to finish it, or while limits can't work yet.
+    var setupOpen by rememberSaveable { mutableStateOf(showSetup || !setup.usageAccess || !setup.canShowStopScreen) }
     LazyColumn(Modifier.fillMaxSize()) {
-        item { ScreenTitle("Settings") }
+        item { PageHeader("Settings", onBack = onBack) }
 
         item {
             SetupHeader(
@@ -100,9 +99,9 @@ fun SettingsScreen(
             item {
                 SetupStep(
                     number = 3,
-                    title = "Grayscale permission (optional)",
+                    title = "Grayscale and adult sites (optional)",
                     done = setup.grayscaleAllowed,
-                    body = "Only for grayscale. Android only gives this over USB, once. On OnePlus, Oppo and Realme, first turn on Disable permission monitoring in Developer options and restart. Then run this on a computer:",
+                    body = "Only for grayscale and blocking adult sites. Android only gives this over USB, once. On OnePlus, Oppo and Realme, first turn on Disable permission monitoring in Developer options and restart. Then run this on a computer:",
                 ) {
                     Text(
                         GRANT_COMMAND,
@@ -135,9 +134,9 @@ fun SettingsScreen(
         item {
             Row(
                 Modifier
+                    .card(if (config.lockExhausted) null else ({ pickingReset = true }))
                     .fillMaxWidth()
-                    .clickable(enabled = !config.lockExhausted) { pickingReset = true }
-                    .padding(horizontal = PageGutter, vertical = 12.dp),
+                    .padding(20.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f).padding(end = 16.dp)) {
@@ -156,71 +155,25 @@ fun SettingsScreen(
                     color = if (config.lockExhausted) {
                         MaterialTheme.colorScheme.onSurfaceVariant
                     } else {
-                        MaterialTheme.colorScheme.onBackground
+                        MaterialTheme.colorScheme.primary
                     },
-                )
-            }
-        }
-        item {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .clickable(enabled = !anyLocked || !config.lockExhausted) {
-                        // Switching on is free. Switching off takes a puzzle.
-                        if (config.lockExhausted) {
-                            unlocking = true
-                        } else {
-                            Store.updateConfig { it.copy(lockExhausted = true) }
-                        }
-                    }
-                    .padding(horizontal = PageGutter, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f).padding(end = 16.dp)) {
-                    Text("Lock until reset", style = MaterialTheme.typography.bodyLarge)
-                    Muted(
-                        if (anyLocked) {
-                            "A limit has run out, so this stays on until ${formatResetTime(config.resetMinute)}."
-                        } else if (config.lockExhausted) {
-                            "On. Limits can't be raised or removed. Once one runs out, nothing can change until ${formatResetTime(config.resetMinute)}. Switching this off takes a puzzle."
-                        } else {
-                            "Off. Limits can be raised or removed at any time."
-                        },
-                    )
-                }
-                Switch(
-                    checked = config.lockExhausted,
-                    onCheckedChange = null,
-                    enabled = !anyLocked || !config.lockExhausted,
                 )
             }
         }
 
         item { SectionLabel("Privacy and security") }
         item {
-            Column(Modifier.padding(horizontal = PageGutter)) {
+            Column(Modifier.card().fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp)) {
                 Fact("No internet", "Stillpoint doesn't have the internet permission, so Android stops it from sending or receiving anything.")
                 Fact("Stays on this phone", "Your limits and usage are stored only in this app, and are left out of backups.")
                 Fact("No accessibility access", "Stillpoint sees which apps you open and when, using Usage Access. It can't read what's on your screen, what you type, or your messages.")
-                Fact("One system setting", "It uses the grayscale permission only to switch the colour filter on and off.")
-                Fact("Easy to remove", "Uninstalling Stillpoint removes its permissions and data.")
-                Muted("Version $versionName", Modifier.padding(top = 20.dp, bottom = 28.dp))
+                Fact("Two system settings", "The optional permission is used only for the colour filter and, if you block adult sites, Private DNS. Blocking sends website lookups to Cloudflare.")
+                Fact("Easy to remove", "Uninstalling Stillpoint removes its permissions and data. Switch off adult site blocking first, or change Private DNS back in Android's settings.")
             }
+            Muted("Version $versionName", Modifier.padding(horizontal = PageGutter, vertical = 20.dp))
         }
     }
 
-    // A limit that runs out meanwhile takes the choice away.
-    if (unlocking && !anyLocked) {
-        PuzzleDialog(
-            title = "Turn off the lock?",
-            keepLabel = "Keep the lock on",
-            onSolved = {
-                Store.updateConfig { it.copy(lockExhausted = false) }
-                unlocking = false
-            },
-            onDismiss = { unlocking = false },
-        )
-    }
     if (pickingReset && !config.lockExhausted) {
         ResetTimeSheet(
             current = config.resetMinute,
@@ -233,20 +186,13 @@ fun SettingsScreen(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ResetTimeSheet(current: Int, onDismiss: () -> Unit, onSave: (Int) -> Unit) {
     val colors = MaterialTheme.colorScheme
     var minute by remember { mutableIntStateOf(current) }
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = colors.background,
-        scrimColor = colors.onBackground.copy(alpha = 0.4f),
-        dragHandle = null,
-    ) {
+    BottomSheet(onDismiss) {
         Column(
-            Modifier.fillMaxWidth().padding(PageGutter),
+            Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(
@@ -275,13 +221,7 @@ private fun ResetTimeSheet(current: Int, onDismiss: () -> Unit, onSave: (Int) ->
                 onValueChange = { minute = it.roundToInt() },
                 valueRange = 0f..(MINUTES_PER_DAY - RESET_STEP).toFloat(),
                 steps = MINUTES_PER_DAY / RESET_STEP - 2,
-                colors = SliderDefaults.colors(
-                    thumbColor = colors.onBackground,
-                    activeTrackColor = colors.onBackground,
-                    inactiveTrackColor = colors.outlineVariant,
-                    activeTickColor = Color.Transparent,
-                    inactiveTickColor = Color.Transparent,
-                ),
+                colors = sliderColors(),
             )
             Row(
                 Modifier.fillMaxWidth().padding(bottom = 20.dp),
@@ -292,7 +232,8 @@ private fun ResetTimeSheet(current: Int, onDismiss: () -> Unit, onSave: (Int) ->
                     Box(
                         Modifier
                             .weight(1f)
-                            .background(if (active) colors.onBackground else colors.outlineVariant)
+                            .clip(MaterialTheme.shapes.small)
+                            .background(if (active) colors.primary else colors.surfaceVariant)
                             .clickable { minute = preset }
                             .padding(vertical = 12.dp),
                         contentAlignment = Alignment.Center,
@@ -300,7 +241,7 @@ private fun ResetTimeSheet(current: Int, onDismiss: () -> Unit, onSave: (Int) ->
                         Text(
                             formatResetTime(preset).replace(":00", "").replaceFirstChar { it.uppercase() },
                             style = MaterialTheme.typography.labelLarge,
-                            color = if (active) colors.background else colors.onBackground,
+                            color = if (active) colors.onPrimary else colors.onBackground,
                         )
                     }
                 }
@@ -315,9 +256,10 @@ private fun ResetTimeSheet(current: Int, onDismiss: () -> Unit, onSave: (Int) ->
 private fun SetupHeader(stepsLeft: Int, open: Boolean, onToggle: () -> Unit) {
     Row(
         Modifier
-            .fillMaxWidth()
+            .card()
             .clickable(onClickLabel = if (open) "Hide setup steps" else "Show setup steps", onClick = onToggle)
-            .padding(horizontal = PageGutter, vertical = 16.dp),
+            .fillMaxWidth()
+            .padding(20.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
@@ -330,9 +272,13 @@ private fun SetupHeader(stepsLeft: Int, open: Boolean, onToggle: () -> Unit) {
                 },
             )
         }
-        Text(if (open) "▴" else "▾", style = MaterialTheme.typography.titleMedium)
+        Icon(
+            painterResource(R.drawable.ic_chevron),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.rotate(if (open) -90f else 90f),
+        )
     }
-    if (!open) Hairline()
 }
 
 @Composable
@@ -343,13 +289,13 @@ private fun SetupStep(
     body: String,
     content: @Composable () -> Unit,
 ) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = PageGutter, vertical = 10.dp)) {
+    Column(Modifier.listRow(number - 1, SETUP_STEPS).fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("$number  $title", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
             Text(
                 if (done) "Done" else "To do",
                 style = MaterialTheme.typography.labelLarge,
-                color = if (done) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onBackground,
+                color = if (done) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         if (!done) {
@@ -357,7 +303,6 @@ private fun SetupStep(
             content()
         }
     }
-    Hairline()
 }
 
 @Composable

@@ -18,6 +18,8 @@ apps you choose. For Android, open source, and with no internet access at all.
   and when it runs out they all stop.
 - **Per-app grayscale:** pick apps from a list. The screen turns gray while one of them is open and
   goes back to normal colours about a second after you switch away.
+- **Adult site blocking:** one switch points Android's Private DNS at Cloudflare's family filter, which
+  refuses adult and malware sites. Switching it off takes three maths puzzles in a row.
 - **Hard to switch off on impulse:** turning all grayscale off takes a maths puzzle. Switching one app
   off asks whether to pause it for a few minutes, after which it comes back by itself, or for good.
 - **Your own reset time:** limits reset at midnight by default, or any minute you choose. With a
@@ -49,10 +51,10 @@ That's all you need for limits and groups. No computer is required.
 
 If a permission is grayed out, go to **App info > ⋮ > Allow restricted settings** and try again.
 
-### Optional: grayscale
+### Optional: grayscale and adult site blocking
 
-Android doesn't let an app ask for the permission that controls the colour filter, so this needs a
-computer with [adb](https://developer.android.com/tools/releases/platform-tools), once per install:
+Android doesn't let an app ask for the permission that controls the colour filter and Private DNS, so
+this needs a computer with [adb](https://developer.android.com/tools/releases/platform-tools), once per install:
 
 1. Turn on **Developer options > USB debugging** and connect your phone.
 2. Run:
@@ -75,12 +77,14 @@ This app asks for trust, so here is exactly what it does with it.
 | Usage access (`PACKAGE_USAGE_STATS`) | Shows which app is in front, about once a second, so it can count time and apply your rules | Reveals which apps you open and when, but not what's inside them |
 | Display over other apps (`SYSTEM_ALERT_WINDOW`) | Lets the stop screen cover an app whose limit has run out | Used only for Stillpoint's own stop screen |
 | `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE`, `RECEIVE_BOOT_COMPLETED` | Keep counting running, including after a restart | The restart receiver does nothing except start the counting service |
-| `WRITE_SECURE_SETTINGS` (optional) | Switches Android's colour filter | Powerful in general, but the code writes only the two colour filter settings, in [`GrayscaleController`](app/src/main/java/com/stillpoint/app/service/GrayscaleController.kt) |
+| `WRITE_SECURE_SETTINGS` (optional) | Switches Android's colour filter and, if you block adult sites, Private DNS | Powerful in general, but the code writes only the colour filter settings, in [`GrayscaleController`](app/src/main/java/com/stillpoint/app/service/GrayscaleController.kt), and the Private DNS settings, in [`AdultFilterController`](app/src/main/java/com/stillpoint/app/service/AdultFilterController.kt) |
 | `QUERY_ALL_PACKAGES` | Lists your apps so you can pick them | Stays on the phone |
 
 - **No internet.** The [manifest](app/src/main/AndroidManifest.xml) removes the `INTERNET` permission,
   so Android itself blocks the app from sending or receiving anything. There's no analytics, no
   accounts and no ads.
+- **Adult site blocking uses Cloudflare.** While it's on, Android itself sends the phone's website
+  lookups to `family.cloudflare-dns.com`. It's off unless you turn it on.
 - **No accessibility service.** It can't read your screen, what you type or your messages.
 - **Your data stays on the phone.** Limits and usage are stored only in the app's private storage,
   and are excluded from cloud backup and device transfer.
@@ -101,6 +105,12 @@ adb shell pm revoke com.stillpoint.app android.permission.WRITE_SECURE_SETTINGS
 - A blocked app or a grayscale change can take about a second to apply after you switch apps.
 - This is a tool for self-control, not a parental control. Removing Usage access stops all limits,
   even with the lock on.
+- Adult site blocking needs Android 9 or newer. A VPN, or a browser set to its own secure DNS, can get
+  around it. If Private DNS is changed in Android's settings, Stillpoint puts it back within about a
+  second.
+- On Wi-Fi that doesn't allow Private DNS, the internet may not work while adult sites are blocked.
+- Switch adult site blocking off before uninstalling. Otherwise, set Private DNS back yourself in
+  Android's network settings.
 - Changing the reset time keeps time already used, and it can't be changed while the lock is on.
 - If you already use Android's colour correction, your setting is saved and put back when a grayscale
   app closes.

@@ -12,6 +12,12 @@ object Puzzles {
     /** A fresh puzzle of any kind. */
     fun next(random: Random = Random.Default): Puzzle = kinds.random(random)(random)
 
+    /** The next puzzle in a run, of a different kind from the ones in [solved]. */
+    fun nextAfter(solved: List<Puzzle>, random: Random = Random.Default): Puzzle {
+        val used = solved.takeLast(kinds.size - 1).map { it.instruction }
+        return generateSequence { next(random) }.first { it.instruction !in used }
+    }
+
     fun isCorrect(puzzle: Puzzle, input: String): Boolean = input.trim().toIntOrNull() == puzzle.answer
 
     internal fun arithmetic(random: Random): Puzzle {
@@ -45,4 +51,25 @@ object Puzzles {
         val quotient = random.nextInt(101, 300)
         return Puzzle("What is the remainder?", "${divisor * quotient + answer} ÷ $divisor", answer)
     }
+}
+
+/**
+ * Puzzles to solve in a row before a protection switches off. A wrong answer, or leaving the app,
+ * goes back to the first one.
+ */
+data class PuzzleRun(
+    val total: Int,
+    val current: Puzzle = Puzzles.next(),
+    val solved: List<Puzzle> = emptyList(),
+) {
+    val isFinished: Boolean get() = solved.size >= total
+
+    /** The run after typing [input] as the answer to [current]. */
+    fun answer(input: String): PuzzleRun {
+        if (!Puzzles.isCorrect(current, input)) return restarted()
+        val done = solved + current
+        return copy(current = Puzzles.nextAfter(done), solved = done)
+    }
+
+    fun restarted(): PuzzleRun = PuzzleRun(total)
 }

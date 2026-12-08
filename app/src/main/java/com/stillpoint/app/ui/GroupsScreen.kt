@@ -1,19 +1,19 @@
 package com.stillpoint.app.ui
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -32,15 +32,13 @@ import androidx.compose.ui.unit.dp
 import com.stillpoint.app.core.Config
 import com.stillpoint.app.core.LimitEngine
 import com.stillpoint.app.core.LimitGroup
-import com.stillpoint.app.core.formatMinutes
 import com.stillpoint.app.core.formatResetTime
-import com.stillpoint.app.core.formatUsage
 import com.stillpoint.app.data.InstalledApp
 import com.stillpoint.app.data.Store
 import java.util.UUID
 
 private val NewGroup = LimitGroup(id = "", name = "", minutes = 60, packages = emptySet())
-private const val MAX_MEMBER_ICONS = 7
+private const val MAX_MEMBER_ICONS = 6
 
 @Composable
 fun GroupsScreen(
@@ -69,7 +67,6 @@ fun GroupsScreen(
 
     val byPackage = remember(loaded) { loaded.associateBy { it.pkg } }
     LazyColumn(Modifier.fillMaxSize()) {
-        item { ScreenTitle("Groups") }
         item {
             Muted(
                 "Apps in a group share one daily limit. When it runs out, all of them stop.",
@@ -97,9 +94,9 @@ fun GroupsScreen(
             val colors = MaterialTheme.colorScheme
             Column(
                 Modifier
+                    .card(if (locked) null else ({ editing = group }))
                     .fillMaxWidth()
-                    .clickable(enabled = !locked) { editing = group }
-                    .padding(horizontal = PageGutter, vertical = 20.dp),
+                    .padding(20.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
@@ -109,11 +106,7 @@ fun GroupsScreen(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    Text(
-                        "${formatUsage(used)} / ${formatMinutes(group.minutes)}",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = if (isRunningOut(used, group.minutes)) colors.error else colors.onBackground,
-                    )
+                    LimitText(used, group.minutes)
                 }
                 Row(
                     Modifier.padding(top = 12.dp, bottom = 12.dp),
@@ -123,7 +116,13 @@ fun GroupsScreen(
                     group.packages.mapNotNull { byPackage[it] }
                         .sortedBy { it.label.lowercase() }
                         .take(MAX_MEMBER_ICONS)
-                        .forEach { AppIcon(it.icon, Modifier.size(28.dp)) }
+                        .forEach {
+                            AppIcon(
+                                it.icon,
+                                Modifier.size(32.dp),
+                                gray = LimitEngine.isUsedUp(it.pkg, config, usage),
+                            )
+                        }
                     val extra = group.packages.size - MAX_MEMBER_ICONS
                     if (extra > 0) Muted("+$extra")
                 }
@@ -155,6 +154,7 @@ private fun GroupEditor(
     var selected by remember { mutableStateOf(group.packages) }
     var query by remember { mutableStateOf("") }
     val ordered = remember(apps) { apps.sortedBy { it.pkg !in group.packages } }
+    val shown = ordered.matching(query)
     val isNew = group.id.isEmpty()
     val strict = config.lockExhausted && !isNew
     val allowed = LimitEngine.canSaveGroup(group.copy(minutes = minutes, packages = selected), config, usage)
@@ -162,7 +162,7 @@ private fun GroupEditor(
 
     Column(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.weight(1f)) {
-            item { ScreenTitle(if (isNew) "New group" else "Edit group") }
+            item { PageHeader(if (isNew) "New group" else "Edit group", onBack = onDone) }
             item {
                 Column(Modifier.padding(horizontal = PageGutter)) {
                     LineField(name, { name = it }, "Name, for example Social")
@@ -170,7 +170,7 @@ private fun GroupEditor(
                     LimitPicker(minutes, { minutes = it })
                     if (strict) {
                         Muted(
-                            "The lock is on, so you can only shorten this limit or add apps. For anything else, switch off the lock in Settings.",
+                            "The lock is on, so you can only shorten this limit or add apps. For anything else, switch off the lock in Protect.",
                             Modifier.padding(top = 16.dp),
                         )
                     }
@@ -178,20 +178,25 @@ private fun GroupEditor(
             }
             item { SectionLabel("Apps in this group") }
             item {
-                LineField(query, { query = it }, "Search apps", Modifier.padding(horizontal = PageGutter))
+                LineField(
+                    query,
+                    { query = it },
+                    "Search apps",
+                    Modifier.padding(start = PageMargin, end = PageMargin, bottom = 8.dp),
+                )
             }
-            items(ordered.matching(query), key = { it.pkg }) { app ->
+            itemsIndexed(shown, key = { _, app -> app.pkg }) { index, app ->
                 val checked = app.pkg in selected
                 AppRow(
                     app = app,
                     subtitle = null,
-                    modifier = Modifier.clickable {
+                    grayIcon = LimitEngine.isUsedUp(app.pkg, config, usage),
+                    modifier = Modifier.listRow(index, shown.size) {
                         selected = if (checked) selected - app.pkg else selected + app.pkg
                     },
                 ) {
                     Checkbox(checked = checked, onCheckedChange = null)
                 }
-                Hairline()
             }
         }
         if (!WindowInsets.isImeVisible) Column(Modifier.padding(horizontal = PageGutter, vertical = 12.dp)) {

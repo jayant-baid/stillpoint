@@ -20,39 +20,74 @@ import androidx.compose.ui.text.font.Typeface
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-// Black and white throughout. `error` is the one colour in the app, and it only ever means
-// that time is running out or has run out.
+// Pine and leaf greens, quiet enough that people's own app icons are the brightest thing on the page.
+// A gray icon therefore stands out. `error` only ever means that time is running out or has run out,
+// or that something went wrong.
 private val Light = lightColorScheme(
-    primary = Color(0xFF0A0A0A),
+    primary = Color(0xFF25633F),
     onPrimary = Color(0xFFFFFFFF),
-    background = Color(0xFFFFFFFF),
-    onBackground = Color(0xFF0A0A0A),
+    primaryContainer = Color(0xFFCDE6C4),
+    onPrimaryContainer = Color(0xFF123A22),
+    background = Color(0xFFEFF3EC),
+    onBackground = Color(0xFF17231B),
     surface = Color(0xFFFFFFFF),
-    onSurface = Color(0xFF0A0A0A),
-    surfaceVariant = Color(0xFFE6E6E6),
+    onSurface = Color(0xFF17231B),
+    surfaceVariant = Color(0xFFDFE7DB),
+    surfaceContainer = Color(0xFFFFFFFF),
     surfaceContainerHigh = Color(0xFFFFFFFF),
-    surfaceContainerHighest = Color(0xFFE6E6E6),
-    onSurfaceVariant = Color(0xFF6A6A6A),
-    outlineVariant = Color(0xFFE3E3E3),
-    outline = Color(0xFF0A0A0A),
-    error = Color(0xFFE02D0A),
+    surfaceContainerHighest = Color(0xFFDFE7DB),
+    onSurfaceVariant = Color(0xFF566459),
+    outlineVariant = Color(0xFFDFE7DB),
+    outline = Color(0xFF7C8A7E),
+    error = Color(0xFFC2371B),
 )
 
 private val Dark = darkColorScheme(
-    primary = Color(0xFFF5F5F5),
-    onPrimary = Color(0xFF0A0A0A),
-    background = Color(0xFF0A0A0A),
-    onBackground = Color(0xFFF5F5F5),
-    surface = Color(0xFF0A0A0A),
-    onSurface = Color(0xFFF5F5F5),
-    surfaceVariant = Color(0xFF2A2A2A),
-    surfaceContainerHigh = Color(0xFF161616),
-    surfaceContainerHighest = Color(0xFF2A2A2A),
-    onSurfaceVariant = Color(0xFF9A9A9A),
-    outlineVariant = Color(0xFF262626),
-    outline = Color(0xFFF5F5F5),
-    error = Color(0xFFFF4A26),
+    primary = Color(0xFF9BD3A4),
+    onPrimary = Color(0xFF0E2E19),
+    primaryContainer = Color(0xFF2A4C35),
+    onPrimaryContainer = Color(0xFFD2EFCF),
+    background = Color(0xFF101712),
+    onBackground = Color(0xFFE6EEE5),
+    surface = Color(0xFF1B251E),
+    onSurface = Color(0xFFE6EEE5),
+    surfaceVariant = Color(0xFF304035),
+    surfaceContainer = Color(0xFF1B251E),
+    surfaceContainerHigh = Color(0xFF1B251E),
+    surfaceContainerHighest = Color(0xFF304035),
+    onSurfaceVariant = Color(0xFFA1B0A4),
+    outlineVariant = Color(0xFF304035),
+    outline = Color(0xFF7C8A7E),
+    error = Color(0xFFFF8A6B),
 )
+
+/** The one solid block of colour, behind today's total. */
+class PanelColors(
+    val background: Color,
+    val content: Color,
+    val muted: Color,
+    val track: Color,
+    val signal: Color,
+)
+
+private val PanelSignal = Color(0xFFFFA58A)
+private val LightPanel = PanelColors(
+    background = Color(0xFF25633F),
+    content = Color(0xFFF3FAEF),
+    muted = Color(0xFFCDE6C4),
+    track = Color(0xFF397752),
+    signal = PanelSignal,
+)
+private val DarkPanel = PanelColors(
+    background = Color(0xFF234431),
+    content = Color(0xFFD2EFCF),
+    muted = Color(0xFFB4CDB5),
+    track = Color(0xFF355A43),
+    signal = PanelSignal,
+)
+
+@Composable
+fun panelColors(): PanelColors = if (isSystemInDarkTheme()) DarkPanel else LightPanel
 
 private fun appTypography(context: Context): Typography {
     fun family(typeface: android.graphics.Typeface) = FontFamily(Typeface(typeface))
@@ -62,9 +97,9 @@ private fun appTypography(context: Context): Typography {
     val label = family(Fonts.label(context))
     val base = TextStyle(fontSynthesis = FontSynthesis.None)
     return Typography(
-        displayLarge = base.copy(fontFamily = display, fontSize = 88.sp, lineHeight = 88.sp),
-        headlineLarge = base.copy(fontFamily = display, fontSize = 56.sp, lineHeight = 60.sp),
-        titleMedium = base.copy(fontFamily = title, fontSize = 24.sp, lineHeight = 30.sp),
+        displayLarge = base.copy(fontFamily = display, fontSize = 48.sp, lineHeight = 52.sp),
+        headlineLarge = base.copy(fontFamily = display, fontSize = 34.sp, lineHeight = 40.sp),
+        titleMedium = base.copy(fontFamily = title, fontSize = 20.sp, lineHeight = 26.sp),
         bodyLarge = base.copy(fontFamily = text, fontSize = 16.sp, lineHeight = 22.sp),
         bodyMedium = base.copy(
             fontFamily = text,
@@ -75,9 +110,8 @@ private fun appTypography(context: Context): Typography {
         labelLarge = base.copy(fontFamily = label, fontSize = 14.sp, lineHeight = 20.sp),
         labelSmall = base.copy(
             fontFamily = label,
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             lineHeight = 16.sp,
-            letterSpacing = 1.2.sp,
         ),
     )
 }
@@ -90,11 +124,11 @@ fun StillpointTheme(content: @Composable () -> Unit) {
         colorScheme = if (isSystemInDarkTheme()) Dark else Light,
         typography = typography,
         shapes = Shapes(
-            extraSmall = RoundedCornerShape(2.dp),
-            small = RoundedCornerShape(2.dp),
-            medium = RoundedCornerShape(2.dp),
-            large = RoundedCornerShape(2.dp),
-            extraLarge = RoundedCornerShape(2.dp),
+            extraSmall = RoundedCornerShape(8.dp),
+            small = RoundedCornerShape(12.dp),
+            medium = RoundedCornerShape(16.dp),
+            large = RoundedCornerShape(24.dp),
+            extraLarge = RoundedCornerShape(28.dp),
         ),
     ) {
         // Without a Surface, text falls back to black, which is unreadable in dark mode.

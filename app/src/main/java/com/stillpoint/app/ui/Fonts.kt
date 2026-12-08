@@ -12,8 +12,8 @@ object Fonts {
             .setFontVariationSettings("'wght' $weight, 'wdth' $width")
             .build()
 
-    fun display(context: Context) = cut(context, weight = 800, width = 75)
-    fun title(context: Context) = cut(context, weight = 700, width = 90)
+    fun display(context: Context) = cut(context, weight = 700, width = 100)
+    fun title(context: Context) = cut(context, weight = 650, width = 100)
     fun text(context: Context) = cut(context, weight = 400, width = 100)
     fun label(context: Context) = cut(context, weight = 600, width = 100)
 }
