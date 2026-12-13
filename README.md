@@ -7,7 +7,7 @@ tracking.
 <p>
   <img src="docs/today.png" width="200" alt="Today tab with time used, daily limits and other apps used">
   <img src="docs/limits.png" width="200" alt="Limits tab with groups of apps that share a daily limit">
-  <img src="docs/protect.png" width="200" alt="Protect tab with adult site blocking, grayscale and the limit lock">
+  <img src="docs/protect.png" width="200" alt="Protect tab with adult site blocking, the strict filter, browser lock, grayscale and the limit lock">
   <img src="docs/stop-screen.png" width="200" alt="Stop screen shown when an app's limit runs out">
 </p>
 
