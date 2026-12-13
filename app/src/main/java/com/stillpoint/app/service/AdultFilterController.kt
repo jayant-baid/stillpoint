@@ -8,7 +8,7 @@ import com.stillpoint.app.core.AdultFilter
 import com.stillpoint.app.core.PrivateDns
 
 /**
- * Blocks adult sites with Android's own Private DNS, pointed at Cloudflare's family filter. No VPN.
+ * Blocks adult sites with Android's own Private DNS, pointed at a family filter. No VPN.
  * The person's own setting is saved first and put back when blocking is switched off. If Stillpoint is
  * the Device Owner, [DeviceOwner] also locks the setting and closes the browser loophole. Call from
  * the main thread only.
@@ -28,8 +28,11 @@ object AdultFilterController {
     fun canApply(context: Context): Boolean =
         isSupported && (GrayscaleController.isPermitted(context) || DeviceOwner.isOwner(context))
 
-    /** Makes the phone match [on]. Also undoes a change made in Android's settings meanwhile. */
-    fun sync(context: Context, on: Boolean) {
+    /**
+     * Makes the phone match [on], with the [strict] filter or the standard one. Also undoes a change
+     * made in Android's settings meanwhile.
+     */
+    fun sync(context: Context, on: Boolean, strict: Boolean) {
         DeviceOwner.sync(context, on)
         if (!canApply(context)) return
         val canWrite = GrayscaleController.isPermitted(context)
@@ -45,10 +48,10 @@ object AdultFilterController {
                         .putBoolean(KEY_ACTIVE, true)
                         .apply()
                 }
-                if (AdultFilter.isOn(current)) return
+                if (AdultFilter.isOn(current, strict)) return
                 // Writing the setting is instant. Android's owner route checks the server first, so
                 // it's the fallback for when the adb permission isn't there.
-                if (canWrite) write(context, AdultFilter.DNS) else DeviceOwner.setFilterDns(context)
+                if (canWrite) write(context, AdultFilter.dns(strict)) else DeviceOwner.setFilterDns(context, strict)
             } else if (active) {
                 val saved = PrivateDns(
                     prefs.getString(KEY_SAVED_MODE, null),
@@ -63,8 +66,8 @@ object AdultFilterController {
     }
 
     /** Whether the phone is really using the filter, whatever the switch says. */
-    fun isApplied(context: Context): Boolean = try {
-        isSupported && AdultFilter.isOn(read(context))
+    fun isApplied(context: Context, strict: Boolean): Boolean = try {
+        isSupported && AdultFilter.isOn(read(context), strict)
     } catch (e: SecurityException) {
         Log.w(TAG, "Could not read Private DNS", e)
         false

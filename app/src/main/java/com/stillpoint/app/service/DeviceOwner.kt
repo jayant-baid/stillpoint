@@ -4,9 +4,7 @@ import android.app.admin.DeviceAdminReceiver
 import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
 import android.content.Context
-import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
@@ -35,8 +33,6 @@ object DeviceOwner {
     private const val DNS_RETRY_MS = 60_000L
     private const val PREFS = "device_owner"
     private const val KEY_HIDDEN = "hidden_browsers"
-    /** Open web links but aren't browsers, and hiding them would break the phone. */
-    private val NOT_BROWSERS = setOf("com.google.android.googlequicksearchbox", "com.android.settings")
 
     /** Setting Private DNS waits for the network, so it never runs on the main thread. */
     private val worker = Executors.newSingleThreadExecutor()
@@ -82,7 +78,7 @@ object DeviceOwner {
      * Sets the filter as Private DNS when Stillpoint can't write the setting itself. Android checks
      * the server first, so it fails on a network that blocks Private DNS and is tried again later.
      */
-    fun setFilterDns(context: Context) {
+    fun setFilterDns(context: Context, strict: Boolean) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || !isOwner(context)) return
         val now = SystemClock.elapsedRealtime()
         if (now - lastDnsTry < DNS_RETRY_MS || !settingDns.compareAndSet(false, true)) return
@@ -90,7 +86,7 @@ object DeviceOwner {
         val app = context.applicationContext
         worker.execute {
             try {
-                val result = dpm(app).setGlobalPrivateDnsModeSpecifiedHost(admin(app), AdultFilter.HOST)
+                val result = dpm(app).setGlobalPrivateDnsModeSpecifiedHost(admin(app), AdultFilter.host(strict))
                 if (result != DevicePolicyManager.PRIVATE_DNS_SET_NO_ERROR) {
                     Log.w(TAG, "Android didn't accept the filter yet: $result")
                 }
@@ -167,16 +163,8 @@ object DeviceOwner {
         }
     }
 
-    /** Apps that open any web link, the way only a browser does, minus those that obey the policies. */
-    private fun otherBrowsers(context: Context): Set<String> {
-        val web = Intent(Intent.ACTION_VIEW, Uri.parse("https://example.com")).addCategory(Intent.CATEGORY_BROWSABLE)
-        return context.packageManager
-            .queryIntentActivities(web, PackageManager.MATCH_ALL or PackageManager.GET_RESOLVED_FILTER)
-            // An app for particular sites names them in its filter. A browser names none.
-            .filter { it.filter != null && it.filter.countDataAuthorities() == 0 }
-            .map { it.activityInfo.packageName }
-            .toSet() - AdultFilter.policyBrowsers - NOT_BROWSERS - context.packageName
-    }
+    /** Browsers that don't obey the policies. */
+    private fun otherBrowsers(context: Context): Set<String> = Browsers.installed(context) - AdultFilter.policyBrowsers
 
     private fun policyBundle() = Bundle().apply {
         AdultFilter.browserPolicies.forEach { (key, value) ->

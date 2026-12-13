@@ -22,6 +22,13 @@ tracking.
 - **Adult site blocking, no VPN:** Android's own Private DNS is pointed at Cloudflare's family filter,
   so adult sites don't open in any app. No app sees a VPN. Switching it off takes 48 hours: you ask,
   it stays on until then, and one tap keeps it on if you change your mind.
+- **Strict filter:** switches to CleanBrowsing's family filter, which also refuses the secure DNS
+  services browsers use to get around Private DNS. It puts YouTube in Restricted Mode and blocks
+  Reddit and VPN sites too. Going back to the standard filter while blocking takes a puzzle.
+- **Browser lock:** while adult sites are blocked, browser settings screens don't open, so a
+  browser's own secure DNS can't be switched back on. Browsers keep working. A browser whose settings
+  can't be kept apart, such as Firefox, doesn't open. "Fix secure DNS" opens settings for 2 minutes
+  after a puzzle, and switching the lock off takes a puzzle too.
 - **Optional Device Owner lock:** set up once over USB, it locks Private DNS and VPN settings, stops
   Chrome, Edge and Brave using a DNS service of their own, and keeps Stillpoint from being
   uninstalled.
@@ -76,7 +83,8 @@ this needs a computer with [adb](https://developer.android.com/tools/releases/pl
 ### Optional: the Device Owner lock
 
 Without it, adult site blocking works, but you could change Private DNS in Android's settings, and a
-browser set to its own secure DNS gets around the filter. The lock closes both. Android only allows it
+browser set to its own secure DNS gets around the standard filter (the Strict filter and Browser lock
+cover that without it). The lock closes both. Android only allows it
 over USB, and only while the phone has no accounts:
 
 1. In **Settings > Accounts**, remove every account for now: Google, WhatsApp, your phone maker's and
@@ -118,7 +126,8 @@ This app asks for trust, so here is exactly what it does with it.
 | `QUERY_ALL_PACKAGES` | Lists your apps so you can pick them | Stays on the phone |
 
 - **No internet access at all.** Stillpoint can't send anything anywhere. With adult site blocking on,
-  your phone itself sends the names of sites it looks up to Cloudflare, through Private DNS. There's
+  your phone itself sends the names of sites it looks up to Cloudflare, or CleanBrowsing with the
+  Strict filter, through Private DNS. There's
   no analytics, no accounts and no ads.
 - **No VPN.** Nothing goes through Stillpoint, so no app sees a VPN.
 - **No accessibility service.** It can't read your screen, what you type or your messages.

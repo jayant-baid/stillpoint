@@ -79,6 +79,14 @@ internal fun StopPage(info: BlockGate.Info, onLeave: () -> Unit) {
             is BlockReason.AppLimit -> LimitMessage(info, reason.minutes, "That was its daily limit.")
             is BlockReason.GroupLimit ->
                 LimitMessage(info, reason.minutes, "That was the shared limit for ${reason.groupName}.")
+            BlockReason.Browser -> Message(
+                "${info.appLabel} is paused",
+                "Its settings can't be kept closed, so its own secure DNS could get around the adult site block. It opens again when blocking switches off. Chrome, Edge and Brave work.",
+            )
+            BlockReason.BrowserSettings -> Message(
+                "${info.appLabel}'s settings are locked",
+                "While adult sites are blocked, browser settings stay closed, so secure DNS can't be switched back on. To switch it off, use Fix secure DNS in Stillpoint's Browser lock.",
+            )
         }
         InkButton("Go to home screen", onLeave)
     }

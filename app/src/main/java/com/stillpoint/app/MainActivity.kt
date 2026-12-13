@@ -58,6 +58,7 @@ import com.stillpoint.app.service.GrayscaleController
 import com.stillpoint.app.service.StillpointService
 import com.stillpoint.app.service.SystemUsage
 import com.stillpoint.app.service.hasUsageAccess
+import com.stillpoint.app.ui.BrowserLockScreen
 import com.stillpoint.app.ui.GRANT_COMMAND
 import com.stillpoint.app.ui.GrayscaleScreen
 import com.stillpoint.app.ui.LimitsScreen
@@ -78,7 +79,7 @@ private enum class Tab(val title: String, @DrawableRes val icon: Int) {
 }
 
 /** A page opened from a tab, which Back closes. */
-private enum class Page { Grayscale, Settings, Setup }
+private enum class Page { Grayscale, Browsers, Settings, Setup }
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -137,9 +138,9 @@ private fun Root(startTab: Tab) {
         withContext(Dispatchers.Default) { SystemUsage.refresh(context) }
     }
 
-    LaunchedEffect(config.blockAdultSites, resumes) {
+    LaunchedEffect(config.blockAdultSites, config.strictFilter, resumes) {
         Store.endAdultBlockIfDue()
-        AdultFilterController.sync(context, config.blockAdultSites)
+        AdultFilterController.sync(context, config.blockAdultSites, config.strictFilter)
         StillpointService.start(context)
     }
     BackHandler(enabled = page != null || tab != Tab.Today) {
@@ -195,9 +196,11 @@ private fun Root(startTab: Tab) {
                         onOpenSettings = { page = Page.Settings },
                         onOpenSetup = { page = Page.Setup },
                         onOpenGrayscale = { page = Page.Grayscale },
+                        onOpenBrowsers = { page = Page.Browsers },
                     )
                 }
                 Page.Grayscale -> GrayscaleScreen(apps, config, onBack = { page = null })
+                Page.Browsers -> BrowserLockScreen(apps, config, onBack = { page = null })
                 Page.Settings, Page.Setup -> SettingsScreen(
                     setup = setup,
                     config = config,

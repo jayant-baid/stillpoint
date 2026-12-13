@@ -23,6 +23,9 @@ object Codec {
         put("resetMinute", config.resetMinute)
         put("blockAdultSites", config.blockAdultSites)
         put("adultOffAt", config.adultOffAt)
+        put("browserSettingsLock", config.browserLock)
+        put("strictFilter", config.strictFilter)
+        put("browserSettingsOpenUntil", config.browserSettingsOpenUntil)
     }.toString()
 
     fun decodeConfig(text: String): Config {
@@ -52,6 +55,11 @@ object Codec {
             blockAdultSites = json.optBoolean("blockAdultSites", false),
             // Absent in settings saved before version 0.8.
             adultOffAt = json.optLong("adultOffAt", 0L),
+            // Absent before version 0.10.2. The "browserLock" of 0.10.0 meant only chosen browsers
+            // opened; it's left behind, so the new lock starts off and secure DNS can be checked first.
+            browserLock = json.optBoolean("browserSettingsLock", false),
+            strictFilter = json.optBoolean("strictFilter", false),
+            browserSettingsOpenUntil = json.optLong("browserSettingsOpenUntil", 0L),
         )
     }
 

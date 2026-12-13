@@ -48,8 +48,12 @@ class StillpointService : Service() {
     private lateinit var grayscale: GrayscaleController
     private val overlay by lazy { StopOverlay(this) }
     private var exempt: Set<String> = emptySet()
+    @Volatile private var browsers: Set<String> = emptySet()
+    @Volatile private var lockable: Set<String> = emptySet()
 
     private var foreground: String? = null
+    /** The screen of [foreground] that is showing, such as a browser's settings. */
+    private var foregroundActivity: String? = null
     private var lastEventQuery = 0L
     private var lastAccrual = 0L
     private var lastSave = 0L
@@ -63,13 +67,18 @@ class StillpointService : Service() {
             Store.endPauses()
             Store.endAdultBlockIfDue()
             // Puts Private DNS back if it was changed in Android's settings.
-            AdultFilterController.sync(this@StillpointService, Store.config.value.blockAdultSites)
+            val config = Store.config.value
+            AdultFilterController.sync(this@StillpointService, config.blockAdultSites, config.strictFilter)
             apply()
             val now = SystemClock.elapsedRealtime()
             if (now - lastRefresh >= REFRESH_INTERVAL_MS) {
                 lastRefresh = now
                 // Off the main thread. The time it adds is picked up by the next tick.
-                scope.launch(Dispatchers.Default) { SystemUsage.refresh(this@StillpointService) }
+                scope.launch(Dispatchers.Default) {
+                    SystemUsage.refresh(this@StillpointService)
+                    // Picks up a browser installed since, which the browser lock then keeps closed.
+                    findBrowsers()
+                }
             }
             if (now - lastSave >= SAVE_INTERVAL_MS) {
                 Store.saveUsage()
@@ -88,6 +97,7 @@ class StillpointService : Service() {
                 apply()
             } else {
                 exempt = Apps.exemptPackages(this@StillpointService)
+                findBrowsers()
                 lastAccrual = SystemClock.elapsedRealtime()
                 startTicking()
             }
@@ -101,6 +111,7 @@ class StillpointService : Service() {
         Store.init(this)
         grayscale = GrayscaleController(this)
         exempt = Apps.exemptPackages(this)
+        findBrowsers()
         ServiceCompat.startForeground(
             this,
             NOTIFICATION_ID,
@@ -141,6 +152,13 @@ class StillpointService : Service() {
         super.onDestroy()
     }
 
+    /** Picks up a browser installed since, which the browser lock then covers. */
+    private fun findBrowsers() {
+        val found = Browsers.installed(this)
+        lockable = found.filter { Browsers.canLockSettings(this, it) }.toSet()
+        browsers = found
+    }
+
     private fun startTicking() {
         handler.removeCallbacks(tick)
         handler.post(tick)
@@ -179,6 +197,7 @@ class StillpointService : Service() {
     private fun detectForeground() {
         if (!hasUsageAccess(this)) {
             foreground = null
+            foregroundActivity = null
             return
         }
         val now = System.currentTimeMillis()
@@ -190,6 +209,7 @@ class StillpointService : Service() {
 
         val event = UsageEvents.Event()
         var newest: String? = null
+        var newestActivity: String? = null
         while (events.hasNextEvent()) {
             events.getNextEvent(event)
             if (event.eventType != UsageEvents.Event.MOVE_TO_FOREGROUND) continue
@@ -197,11 +217,12 @@ class StillpointService : Service() {
             if (event.className == BlockActivity::class.java.name) continue
             if (event.packageName == SYSTEM_UI) continue
             newest = event.packageName
+            newestActivity = event.className
         }
-        if (newest != null && newest != foreground) {
-            accrue()
-            foreground = newest
-        }
+        if (newest == null) return
+        if (newest != foreground) accrue()
+        foreground = newest
+        foregroundActivity = newestActivity
     }
 
     /** Adds the time since the last call to the foreground app. Blocked time doesn't count. */
@@ -221,7 +242,16 @@ class StillpointService : Service() {
             return
         }
         val pkg = foreground
-        val decision = LimitEngine.decide(pkg, Store.config.value, Store.usageToday(), System.currentTimeMillis(), exempt)
+        val decision = LimitEngine.decide(
+            pkg,
+            Store.config.value,
+            Store.usageToday(),
+            System.currentTimeMillis(),
+            exempt,
+            foregroundActivity,
+            browsers,
+            lockable,
+        )
         grayscale.set(decision.grayscale)
         val block = decision.block
         if (block != null && pkg != null && Settings.canDrawOverlays(this)) {

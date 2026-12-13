@@ -29,12 +29,24 @@ data class Config(
     val blockAdultSites: Boolean = false,
     /** When the adult site block switches itself off, in epoch milliseconds. 0 while none is asked for. */
     val adultOffAt: Long = 0L,
+    /** While adult sites are blocked, browser settings don't open, so secure DNS stays off. */
+    val browserLock: Boolean = false,
+    /** Blocks with [AdultFilter.STRICT_HOST], which also stops a browser's own secure DNS. */
+    val strictFilter: Boolean = false,
+    /** Until when browser settings open anyway, so secure DNS can be switched off. */
+    val browserSettingsOpenUntil: Long = 0L,
 )
 
 /** Why an app is blocked. */
 sealed interface BlockReason {
     data class AppLimit(val minutes: Int) : BlockReason
     data class GroupLimit(val groupName: String, val minutes: Int) : BlockReason
+
+    /** A browser whose settings can't be kept closed, so it could switch on its own DNS. */
+    data object Browser : BlockReason
+
+    /** A browser's settings, where its own secure DNS could be switched on. */
+    data object BrowserSettings : BlockReason
 }
 
 data class Decision(

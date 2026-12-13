@@ -10,14 +10,26 @@ object AdultFilter {
     /** Cloudflare for Families, which refuses to look up adult and malware sites. */
     const val HOST = "family.cloudflare-dns.com"
 
+    /**
+     * CleanBrowsing's family filter. It also refuses the secure DNS services browsers use to skip
+     * Private DNS, so a browser's own secure DNS can't get around it. It puts YouTube in Restricted
+     * Mode and blocks Reddit and VPN sites too.
+     */
+    const val STRICT_HOST = "family-filter-dns.cleanbrowsing.org"
+
+    /** The filter's host for the chosen level. */
+    fun host(strict: Boolean) = if (strict) STRICT_HOST else HOST
+
     /** "hostname" is the strict mode: Android won't fall back to an unfiltered DNS server. */
-    val DNS = PrivateDns(mode = "hostname", host = HOST)
+    fun dns(strict: Boolean) = PrivateDns(mode = "hostname", host = host(strict))
+
+    val DNS = dns(strict = false)
 
     /** What Private DNS should go back to. A missing mode means Android's own default, automatic. */
     fun restored(saved: PrivateDns) = saved.copy(mode = saved.mode ?: "opportunistic")
 
-    fun isOn(current: PrivateDns): Boolean =
-        current.mode == DNS.mode && current.host.equals(HOST, ignoreCase = true)
+    fun isOn(current: PrivateDns, strict: Boolean = false): Boolean =
+        current.mode == DNS.mode && current.host.equals(host(strict), ignoreCase = true)
 
     /**
      * Browsers that read Chrome's enterprise policies. Only a Device Owner can give them these, and
@@ -45,6 +57,13 @@ object AdultFilter {
 /** Asks for the block to switch off once the delay has passed. */
 fun Config.withAdultOffRequested(now: Long): Config =
     if (blockAdultSites && adultOffAt == 0L) copy(adultOffAt = now + AdultFilter.OFF_DELAY_MS) else this
+
+/** Switches to the strict filter. Free at any time. */
+fun Config.withStrictFilterOn(): Config = if (strictFilter) this else copy(strictFilter = true)
+
+/** Back to the standard filter. While adult sites are blocked, only after the puzzle. */
+fun Config.withStrictFilterOff(solvedPuzzle: Boolean = false): Config =
+    if (!strictFilter || (blockAdultSites && !solvedPuzzle)) this else copy(strictFilter = false)
 
 /** Keeps the block on. Free at any time. */
 fun Config.withAdultOffCancelled(): Config = if (adultOffAt == 0L) this else copy(adultOffAt = 0L)

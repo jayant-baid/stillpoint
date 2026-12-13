@@ -10,6 +10,8 @@ object LimitEngine {
     /**
      * What should happen while [pkg] is in the foreground. A null [pkg] means no app is known to
      * be open. [exempt] apps (this app, the home screen) can never be blocked or turned gray.
+     * [activity] is the screen of [pkg] that is showing, [browsers] the installed browsers, and
+     * [lockable] those whose settings are a screen of their own.
      */
     fun decide(
         pkg: String?,
@@ -17,10 +19,13 @@ object LimitEngine {
         usageMs: Map<String, Long>,
         nowMs: Long,
         exempt: Set<String> = emptySet(),
+        activity: String? = null,
+        browsers: Set<String> = emptySet(),
+        lockable: Set<String> = emptySet(),
     ): Decision {
         if (pkg == null || pkg in exempt) return Decision(block = null, grayscale = false)
         return Decision(
-            block = blockReason(pkg, config, usageMs),
+            block = BrowserLock.blockReason(pkg, activity, config, browsers, lockable, nowMs) ?: blockReason(pkg, config, usageMs),
             grayscale = config.grayscaleEnabled && config.isGrayApp(pkg, nowMs),
         )
     }

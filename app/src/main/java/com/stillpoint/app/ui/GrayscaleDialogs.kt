@@ -69,9 +69,9 @@ fun PuzzleDialog(
         Text(title, style = MaterialTheme.typography.titleMedium)
         Muted(
             if (puzzles > 1) {
-                "Solve $puzzles puzzles in a row to switch it off. Paper is fine."
+                "Solve $puzzles puzzles in a row first. Paper is fine."
             } else {
-                "Solve this puzzle to switch it off. Paper is fine."
+                "Solve this puzzle first. Paper is fine."
             },
             Modifier.padding(top = 4.dp),
         )

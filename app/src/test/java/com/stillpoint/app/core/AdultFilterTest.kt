@@ -97,4 +97,22 @@ class AdultFilterTest {
         assertEquals(0, run.solved.size)
         assertFalse(run.isFinished)
     }
+
+    @Test
+    fun `the strict filter has its own host, and only that counts as on`() {
+        assertTrue(AdultFilter.isOn(AdultFilter.dns(strict = true), strict = true))
+        assertFalse(AdultFilter.isOn(AdultFilter.DNS, strict = true))
+        assertFalse(AdultFilter.isOn(AdultFilter.dns(strict = true), strict = false))
+    }
+
+    @Test
+    fun `strict is free to switch on, and takes the puzzle to leave while blocking`() {
+        val blocking = Config(blockAdultSites = true)
+        assertTrue(blocking.withStrictFilterOn().strictFilter)
+        val strict = blocking.copy(strictFilter = true)
+        assertTrue(strict.withStrictFilterOff().strictFilter)
+        assertFalse(strict.withStrictFilterOff(solvedPuzzle = true).strictFilter)
+        assertFalse(Config(strictFilter = true).withStrictFilterOff().strictFilter)
+        assertEquals(strict, Codec.decodeConfig(Codec.encodeConfig(strict)))
+    }
 }
