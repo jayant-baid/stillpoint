@@ -54,17 +54,23 @@ class StillpointService : Service() {
     private var lastAccrual = 0L
     private var lastSave = 0L
     private var lastScreenRequest = 0L
+    private var lastRefresh = Long.MIN_VALUE / 2
 
     private val tick = object : Runnable {
         override fun run() {
             detectForeground()
             accrue()
             Store.endPauses()
-            DnsGuardState.sync(this@StillpointService, Store.config.value.guardWanted)
+            Store.endAdultBlockIfDue()
             // Puts Private DNS back if it was changed in Android's settings.
             AdultFilterController.sync(this@StillpointService, Store.config.value.blockAdultSites)
             apply()
             val now = SystemClock.elapsedRealtime()
+            if (now - lastRefresh >= REFRESH_INTERVAL_MS) {
+                lastRefresh = now
+                // Off the main thread. The time it adds is picked up by the next tick.
+                scope.launch(Dispatchers.Default) { SystemUsage.refresh(this@StillpointService) }
+            }
             if (now - lastSave >= SAVE_INTERVAL_MS) {
                 Store.saveUsage()
                 lastSave = now
@@ -82,7 +88,6 @@ class StillpointService : Service() {
                 apply()
             } else {
                 exempt = Apps.exemptPackages(this@StillpointService)
-                refreshApps()
                 lastAccrual = SystemClock.elapsedRealtime()
                 startTicking()
             }
@@ -96,7 +101,6 @@ class StillpointService : Service() {
         Store.init(this)
         grayscale = GrayscaleController(this)
         exempt = Apps.exemptPackages(this)
-        refreshApps()
         ServiceCompat.startForeground(
             this,
             NOTIFICATION_ID,
@@ -166,14 +170,6 @@ class StillpointService : Service() {
             .build()
     }
 
-    /** Notices apps installed since the guard started. */
-    private fun refreshApps() {
-        if (!Store.config.value.guardWanted) return
-        if (DnsGuardState.refreshApps(this) && DnsGuardState.running) {
-            DnsGuardService.send(this, DnsGuardService.START)
-        }
-    }
-
     private fun isUnlockedAndOn(): Boolean =
         getSystemService(PowerManager::class.java).isInteractive &&
             !getSystemService(KeyguardManager::class.java).isKeyguardLocked
@@ -205,7 +201,6 @@ class StillpointService : Service() {
         if (newest != null && newest != foreground) {
             accrue()
             foreground = newest
-            refreshApps()
         }
     }
 
@@ -228,10 +223,7 @@ class StillpointService : Service() {
         val pkg = foreground
         val decision = LimitEngine.decide(pkg, Store.config.value, Store.usageToday(), System.currentTimeMillis(), exempt)
         grayscale.set(decision.grayscale)
-        val shown = BlockGate.current.value?.takeIf { it.pkg == pkg }?.reason
-        val block = decision.block ?: pkg?.takeIf { it !in exempt }?.let {
-            DnsGuardState.blockReason(it, Store.config.value.guardWanted, shown)
-        }
+        val block = decision.block
         if (block != null && pkg != null && Settings.canDrawOverlays(this)) {
             BlockGate.current.value = BlockGate.Info(
                 pkg,
@@ -281,6 +273,8 @@ class StillpointService : Service() {
         private const val NOTIFICATION_ID = 1
         private const val TICK_MS = 1_000L
         private const val SAVE_INTERVAL_MS = 15_000L
+        // How often Android's own usage record is read, to fill in what counting missed.
+        private const val REFRESH_INTERVAL_MS = 60_000L
         // Long enough to find an app that was opened hours ago and has been in front ever since.
         private const val STARTUP_LOOKBACK_MS = 12 * 60 * 60 * 1_000L
         private const val QUERY_OVERLAP_MS = 2_000L

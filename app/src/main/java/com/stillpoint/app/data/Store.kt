@@ -6,12 +6,14 @@ import com.stillpoint.app.core.Codec
 import com.stillpoint.app.core.Config
 import com.stillpoint.app.core.ResetClock
 import com.stillpoint.app.core.UsageLedger
+import com.stillpoint.app.core.withAdultOffDue
 import com.stillpoint.app.core.withoutEndedPauses
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import java.time.LocalDateTime
+import java.time.ZoneId
 
 /** Shared state for the screens and the service, which run in the same process. */
 object Store {
@@ -57,9 +59,27 @@ object Store {
         }
     }
 
+    /** Switches the adult site block off once its 48 hours are up. Cheap enough to call every second. */
+    fun endAdultBlockIfDue() {
+        val now = System.currentTimeMillis()
+        if (configFlow.value.withAdultOffDue(now) !== configFlow.value) {
+            updateConfig { it.withAdultOffDue(now) }
+        }
+    }
+
     /** Held in memory; the service calls [saveUsage] regularly so a restart loses seconds at most. */
     fun addUsage(pkg: String, ms: Long) {
         ledgerFlow.update { it.add(pkg, ms, today()) }
+    }
+
+    /** When today's usage began, in epoch milliseconds. */
+    fun dayStartMs(): Long = ResetClock.dayStart(today(), configFlow.value.resetMinute)
+        .atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+
+    /** Brings today's time up to Android's own record of it, for [day] only. Safe from any thread. */
+    fun mergeUsage(usage: Map<String, Long>, day: String) {
+        if (day != today()) return
+        ledgerFlow.update { it.withAtLeast(usage, day) }
     }
 
     fun saveUsage() {

@@ -54,10 +54,9 @@ import com.stillpoint.app.data.Apps
 import com.stillpoint.app.data.InstalledApp
 import com.stillpoint.app.data.Store
 import com.stillpoint.app.service.AdultFilterController
-import com.stillpoint.app.service.DnsGuardState
 import com.stillpoint.app.service.GrayscaleController
 import com.stillpoint.app.service.StillpointService
-import com.stillpoint.app.service.guardWanted
+import com.stillpoint.app.service.SystemUsage
 import com.stillpoint.app.service.hasUsageAccess
 import com.stillpoint.app.ui.GRANT_COMMAND
 import com.stillpoint.app.ui.GrayscaleScreen
@@ -133,8 +132,13 @@ private fun Root(startTab: Tab) {
     }
 
     // Applies a change at once, and covers the case where the service isn't running.
-    LaunchedEffect(config.blockAdultSites, config.dnsGuard, resumes) {
-        DnsGuardState.sync(context, config.guardWanted)
+    // Fills in time used while Stillpoint wasn't running, from Android's own usage record.
+    LaunchedEffect(resumes, setup.usageAccess) {
+        withContext(Dispatchers.Default) { SystemUsage.refresh(context) }
+    }
+
+    LaunchedEffect(config.blockAdultSites, resumes) {
+        Store.endAdultBlockIfDue()
         AdultFilterController.sync(context, config.blockAdultSites)
         StillpointService.start(context)
     }
@@ -281,7 +285,7 @@ private fun TabBar(selected: Tab, onSelect: (Tab) -> Unit) {
     }
 }
 
-private fun copyToClipboard(context: Context, text: String) {
+internal fun copyToClipboard(context: Context, text: String) {
     context.getSystemService(ClipboardManager::class.java)
         .setPrimaryClip(ClipData.newPlainText("ADB command", text))
 }

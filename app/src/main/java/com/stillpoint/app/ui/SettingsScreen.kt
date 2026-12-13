@@ -34,6 +34,7 @@ import com.stillpoint.app.R
 import com.stillpoint.app.core.Config
 import com.stillpoint.app.core.formatResetTime
 import com.stillpoint.app.data.Store
+import com.stillpoint.app.service.AdultFilterController
 import kotlin.math.roundToInt
 
 data class SetupState(
@@ -161,15 +162,21 @@ fun SettingsScreen(
             }
         }
 
+        if (AdultFilterController.isSupported) {
+            item { SectionLabel("Adult sites") }
+            item { OwnerLockCard(config) }
+        }
+
         item { SectionLabel("Privacy and security") }
         item {
             Column(Modifier.card().fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp)) {
-                Fact("Internet only for blocking", "If you block adult sites, the names of sites your phone looks up go to Cloudflare, and to NextDNS if you connect it. Stillpoint sends nothing else.")
+                Fact("No internet access", "Stillpoint can't go online at all. If you block adult sites, Android itself asks Cloudflare's family filter for the names of sites, as Private DNS. Stillpoint sends nothing.")
                 Fact("Stays on this phone", "Your limits and usage are stored only in this app, and are left out of backups.")
                 Fact("No accessibility access", "Stillpoint sees which apps you open and when, using Usage Access. It can't read what's on your screen, what you type, or your messages.")
                 Fact("Two system settings", "The optional permission is used only for the colour filter and, if you block adult sites, Private DNS.")
-                Fact("A VPN for lookups only", "It handles the names of sites, not what's on them. Nothing else goes through it.")
-                Fact("Easy to remove", "Uninstalling Stillpoint removes its permissions and data. Switch off adult site blocking first, or change Private DNS back in Android's settings.")
+                Fact("No VPN", "Blocking uses Android's own Private DNS, so no app sees a VPN.")
+                Fact("Device Owner, only if you set it up", "Used only to lock Private DNS, VPN and date settings, hide other browsers while blocking is on, and keep Stillpoint installed. It can't see your accounts, files or messages.")
+                Fact("Easy to remove", "Switch off adult site blocking first, which takes 48 hours, and stop being Device Owner if you set it up. Then uninstalling removes Stillpoint's permissions and data.")
             }
             Muted("Version $versionName", Modifier.padding(horizontal = PageGutter, vertical = 20.dp))
         }

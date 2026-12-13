@@ -2,8 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Checks site names when adult sites are blocked, in Resolver and nowhere else. -->
-    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Security: Stillpoint never goes online. Adult sites are filtered by Android's Private DNS. -->
+    <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
 
     <!-- Security: not needed, so stripped even if a library asks for it. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
@@ -66,16 +66,19 @@
                 android:value="Counts foreground app time to enforce limits the user has set" />
         </service>
 
-        <!-- Exported only because Android requires it, and only Android can connect. Handles site
-             lookups only. -->
-        <service
-            android:name=".service.DnsGuardService"
+        <!-- Device Owner, set up only over USB with adb (see README). Exported only because Android
+             requires it, and only Android can bind to it. It does nothing by itself. -->
+        <receiver
+            android:name=".service.OwnerReceiver"
             android:exported="true"
-            android:permission="android.permission.BIND_VPN_SERVICE">
+            android:permission="android.permission.BIND_DEVICE_ADMIN">
+            <meta-data
+                android:name="android.app.device_admin"
+                android:resource="@xml/device_admin" />
             <intent-filter>
-                <action android:name="android.net.VpnService" />
+                <action android:name="android.app.action.DEVICE_ADMIN_ENABLED" />
             </intent-filter>
-        </service>
+        </receiver>
 
         <!-- Exported only because Android requires it for these system broadcasts, which other
              apps can't send. It checks the action and does nothing except start the service. -->

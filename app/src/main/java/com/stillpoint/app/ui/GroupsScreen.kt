@@ -215,7 +215,9 @@ private fun GroupEditor(
                         minutes = minutes,
                         packages = selected,
                     )
+                    // Checked again against the latest state: the limit can run out while editing.
                     Store.updateConfig { c ->
+                        if (!LimitEngine.canSaveGroup(saved, c, Store.usageToday())) return@updateConfig c
                         c.copy(
                             groups = if (isNew) {
                                 c.groups + saved
@@ -234,7 +236,9 @@ private fun GroupEditor(
                 TextAction("Cancel", onDone)
                 if (!isNew && !strict) {
                     TextAction("Delete group", {
-                        Store.updateConfig { c -> c.copy(groups = c.groups.filterNot { it.id == group.id }) }
+                        Store.updateConfig { c ->
+                            if (c.lockExhausted) c else c.copy(groups = c.groups.filterNot { it.id == group.id })
+                        }
                         onDone()
                     })
                 }

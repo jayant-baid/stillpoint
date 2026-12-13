@@ -25,8 +25,8 @@ android {
         applicationId = "com.stillpoint.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 10
-        versionName = "0.6.0"
+        versionCode = 15
+        versionName = "0.9.0"
     }
 
     signingConfigs {

@@ -11,15 +11,17 @@ Thanks for helping. You don't need to write code to contribute. These are all us
 
 This app holds powerful permissions, so these aren't up for negotiation in a pull request:
 
-1. **Internet only for lookups.** `Resolver` is the only code that may connect to anything, and only to
-   check site names for the adult site block.
+1. **No internet, and no VPN.** Stillpoint never connects to anything. Adult sites are filtered by
+   Android's own Private DNS.
 2. **No accessibility service, and no reading screen content.** Banking and UPI apps treat that
    permission as a fraud risk, and Paytm refused to run alongside it.
-3. **`WRITE_SECURE_SETTINGS` is used only for the colour filter.**
-4. **Nothing new is exported** without a clear reason explained in the pull request.
-5. **No hiding from other apps' security checks.** If a payment app objects to Stillpoint, the fix
+3. **`WRITE_SECURE_SETTINGS` is used only for the colour filter and Private DNS.**
+4. **Device Owner powers stay narrow.** Only the locks in `DeviceOwner` that protect the adult site
+   block, all taken back when it's switched off, and a way to step down from inside the app.
+5. **Nothing new is exported** without a clear reason explained in the pull request.
+6. **No hiding from other apps' security checks.** If a payment app objects to Stillpoint, the fix
    is to need less access, never to disguise it.
-6. **New permissions and dependencies need a justification** in the pull request. Fewer is better.
+7. **New permissions and dependencies need a justification** in the pull request. Fewer is better.
 
 ## Building and testing
 

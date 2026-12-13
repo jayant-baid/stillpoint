@@ -1,0 +1,67 @@
+package com.stillpoint.app.service
+
+import android.app.usage.UsageEvents
+import android.app.usage.UsageStatsManager
+import android.content.Context
+import android.util.Log
+import com.stillpoint.app.core.AppEvent
+import com.stillpoint.app.core.UsageReplay
+import com.stillpoint.app.data.Apps
+import com.stillpoint.app.data.Store
+
+/**
+ * Today's time per app from Android's usage record, which Digital Wellbeing reads too. Stillpoint's
+ * own counting only runs while it does, so this fills in time from before it started, such as after
+ * the phone restarts. Slow enough that it must not run on the main thread.
+ */
+object SystemUsage {
+    private const val TAG = "SystemUsage"
+
+    /** Long enough to find an app that was opened hours before the day began and is still open. */
+    private const val LOOKBACK_MS = 12 * 60 * 60 * 1_000L
+
+    // Android's event numbers. Some have no named constant on older versions this app supports.
+    private const val ACTIVITY_RESUMED = 1
+    private const val ACTIVITY_PAUSED = 2
+    private const val SCREEN_NON_INTERACTIVE = 16
+    private const val KEYGUARD_SHOWN = 17
+    private const val ACTIVITY_STOPPED = 23
+    private const val DEVICE_SHUTDOWN = 26
+    private const val DEVICE_STARTUP = 27
+
+    /** Reads the record and adds what Stillpoint missed to today's usage. */
+    fun refresh(context: Context) {
+        if (!hasUsageAccess(context)) return
+        val day = Store.today()
+        val from = Store.dayStartMs()
+        val now = System.currentTimeMillis()
+        if (now <= from) return
+        try {
+            Store.mergeUsage(read(context, from, now, Apps.exemptPackages(context)), day)
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "Could not read Android's usage record", e)
+        }
+    }
+
+    private fun read(context: Context, from: Long, to: Long, exempt: Set<String>): Map<String, Long> {
+        // Null until the phone is first unlocked after a restart.
+        val events = context.getSystemService(UsageStatsManager::class.java)
+            .queryEvents(from - LOOKBACK_MS, to) ?: return emptyMap()
+        val list = ArrayList<AppEvent>()
+        val event = UsageEvents.Event()
+        while (events.hasNextEvent()) {
+            events.getNextEvent(event)
+            val kind = when (event.eventType) {
+                ACTIVITY_RESUMED -> AppEvent.Kind.Resumed
+                ACTIVITY_PAUSED, ACTIVITY_STOPPED -> AppEvent.Kind.Paused
+                SCREEN_NON_INTERACTIVE, KEYGUARD_SHOWN, DEVICE_SHUTDOWN, DEVICE_STARTUP -> AppEvent.Kind.AllClosed
+                else -> continue
+            }
+            val pkg = event.packageName.orEmpty()
+            // The home screen, the system UI and Stillpoint itself are never counted.
+            if (kind != AppEvent.Kind.AllClosed && pkg in exempt) continue
+            list += AppEvent(event.timeStamp, kind, pkg, event.className.orEmpty())
+        }
+        return UsageReplay.foregroundMs(list, from, to)
+    }
+}

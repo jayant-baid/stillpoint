@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- No device admin powers are asked for: everything Stillpoint does comes from being Device Owner. -->
+<device-admin>
+    <uses-policies />
+</device-admin>

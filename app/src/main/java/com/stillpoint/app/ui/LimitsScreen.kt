@@ -160,12 +160,19 @@ fun EditLimit(app: InstalledApp, config: Config, usage: Map<String, Long>, onDon
         locked = LimitEngine.isAppLocked(app.pkg, config, usage),
         resetLabel = formatResetTime(config.resetMinute),
         onDismiss = onDone,
+        // Checked again against the latest state: the limit can run out while the sheet is open.
         onSave = { minutes ->
-            Store.updateConfig { it.copy(appLimits = it.appLimits + (app.pkg to minutes)) }
+            Store.updateConfig {
+                if (LimitEngine.canSetAppLimit(app.pkg, minutes, it, Store.usageToday())) {
+                    it.copy(appLimits = it.appLimits + (app.pkg to minutes))
+                } else {
+                    it
+                }
+            }
             onDone()
         },
         onRemove = {
-            Store.updateConfig { it.copy(appLimits = it.appLimits - app.pkg) }
+            Store.updateConfig { if (it.lockExhausted) it else it.copy(appLimits = it.appLimits - app.pkg) }
             onDone()
         },
     )

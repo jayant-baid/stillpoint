@@ -37,7 +37,6 @@ import java.time.format.DateTimeFormatter
 
 private val DateLine = DateTimeFormatter.ofPattern("EEEE d MMMM")
 private const val MAX_RINGS = 3
-private const val MAX_OTHERS = 6
 
 /** An app or a group with a limit. A group has no app of its own to edit. */
 private data class LimitLine(
@@ -81,7 +80,6 @@ fun TodayScreen(
     val others = loaded
         .filter { it.pkg !in config.appLimits && (usage[it.pkg] ?: 0L) > 0L }
         .sortedByDescending { usage[it.pkg] ?: 0L }
-        .take(MAX_OTHERS)
 
     LazyColumn(Modifier.fillMaxSize()) {
         item { PageHeader("Today", onSettings = onOpenSettings) }

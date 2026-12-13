@@ -18,4 +18,14 @@ data class UsageLedger(
         if (ms <= 0) return current
         return current.copy(usageMs = current.usageMs + (pkg to (current.usageMs[pkg] ?: 0L) + ms))
     }
+
+    /**
+     * Raises each app's time to at least what Android's own record says. Never lowers it, so time
+     * already counted is never handed back, and adding the same record twice changes nothing.
+     */
+    fun withAtLeast(usage: Map<String, Long>, today: String): UsageLedger {
+        val current = forDay(today)
+        val higher = usage.filter { (pkg, ms) -> ms > (current.usageMs[pkg] ?: 0L) }
+        return if (higher.isEmpty()) current else current.copy(usageMs = current.usageMs + higher)
+    }
 }

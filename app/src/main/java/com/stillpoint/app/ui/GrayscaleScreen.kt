@@ -29,6 +29,8 @@ fun GrayscaleScreen(apps: List<InstalledApp>?, config: Config, onBack: () -> Uni
     var query by remember { mutableStateOf("") }
     var solving by remember { mutableStateOf(false) }
     var pausing by remember { mutableStateOf<InstalledApp?>(null) }
+    // Taking an app off the list for good costs the same puzzle as switching grayscale off.
+    var removing by remember { mutableStateOf<InstalledApp?>(null) }
     // Keeps the countdowns on paused apps moving.
     val now by produceState(System.currentTimeMillis(), config.grayscalePauses) {
         value = System.currentTimeMillis()
@@ -110,10 +112,21 @@ fun GrayscaleScreen(apps: List<InstalledApp>?, config: Config, onBack: () -> Uni
                 pausing = null
             },
             onRemove = {
-                Store.updateConfig { it.withoutGrayscale(app.pkg) }
+                removing = app
                 pausing = null
             },
             onDismiss = { pausing = null },
+        )
+    }
+    removing?.let { app ->
+        PuzzleDialog(
+            title = "Show ${app.label} in colour for good?",
+            keepLabel = "Keep it gray",
+            onSolved = {
+                Store.updateConfig { it.withoutGrayscale(app.pkg) }
+                removing = null
+            },
+            onDismiss = { removing = null },
         )
     }
 }

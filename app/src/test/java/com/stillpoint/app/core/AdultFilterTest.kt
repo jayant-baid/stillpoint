@@ -22,6 +22,42 @@ class AdultFilterTest {
     }
 
     @Test
+    fun `switching off waits 48 hours, then happens by itself`() {
+        val on = Config(blockAdultSites = true)
+        val asked = on.withAdultOffRequested(now = 1_000L)
+        assertEquals(1_000L + 48 * 60 * 60 * 1_000L, asked.adultOffAt)
+        assertTrue(asked.withAdultOffDue(asked.adultOffAt - 1).blockAdultSites)
+        assertEquals(Config(), asked.withAdultOffDue(asked.adultOffAt))
+    }
+
+    @Test
+    fun `asking again doesn't restart or shorten the wait, and keeping it is free`() {
+        val asked = Config(blockAdultSites = true).withAdultOffRequested(now = 1_000L)
+        assertEquals(asked, asked.withAdultOffRequested(now = 5_000L))
+        assertEquals(Config(blockAdultSites = true), asked.withAdultOffCancelled())
+        assertEquals(Config(), Config().withAdultOffRequested(now = 1_000L))
+    }
+
+    @Test
+    fun `a pending switch-off survives a restart`() {
+        val asked = Config(blockAdultSites = true).withAdultOffRequested(now = 1_000L)
+        assertEquals(asked, Codec.decodeConfig(Codec.encodeConfig(asked)))
+    }
+
+    @Test
+    fun `browsers are told to leave lookups to Private DNS`() {
+        assertEquals("off", AdultFilter.browserPolicies["DnsOverHttpsMode"])
+        assertTrue("com.android.chrome" in AdultFilter.policyBrowsers)
+    }
+
+    @Test
+    fun `settings saved with the old VPN guard still load`() {
+        val old = "{\"dnsGuard\":true,\"nextDnsId\":\"abc123\"," +
+            Codec.encodeConfig(Config(blockAdultSites = true)).removePrefix("{")
+        assertEquals(Config(blockAdultSites = true), Codec.decodeConfig(old))
+    }
+
+    @Test
     fun `the setting survives a round trip`() {
         val config = Config(blockAdultSites = true)
         assertEquals(config, Codec.decodeConfig(Codec.encodeConfig(config)))
