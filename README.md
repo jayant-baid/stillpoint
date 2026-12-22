@@ -5,10 +5,11 @@ apps you choose. For Android, open source, with no accounts, ads or
 tracking.
 
 <p>
-  <img src="docs/today.png" width="200" alt="Today tab with time used, daily limits and other apps used">
-  <img src="docs/limits.png" width="200" alt="Limits tab with groups of apps that share a daily limit">
-  <img src="docs/protect.png" width="200" alt="Protect tab with adult site blocking, grayscale and the limit lock">
-  <img src="docs/stop-screen.png" width="200" alt="Stop screen shown when an app's limit runs out">
+  <img src="docs/today.png" width="160" alt="Today tab with time used, a daily goal with a streak, and daily limits">
+  <img src="docs/focus.png" width="160" alt="Focus tab with a session running, apps to block, ask before opening, and schedules">
+  <img src="docs/limits.png" width="160" alt="Limits tab with apps that have a daily limit and time used by the rest">
+  <img src="docs/protect.png" width="160" alt="Protect tab with adult site blocking, grayscale and the limit lock">
+  <img src="docs/stop-screen.png" width="160" alt="Stop screen shown when an app's limit runs out">
 </p>
 
 ## What it does
