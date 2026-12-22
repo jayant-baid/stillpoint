@@ -4,6 +4,8 @@ package com.stillpoint.app.core
 data class UsageLedger(
     val day: String,
     val usageMs: Map<String, Long> = emptyMap(),
+    /** How many times each app that asks first was opened. */
+    val opens: Map<String, Int> = emptyMap(),
 ) {
     fun forDay(today: String): UsageLedger = if (today == day) this else UsageLedger(today)
 
@@ -17,6 +19,11 @@ data class UsageLedger(
         val current = forDay(today)
         if (ms <= 0) return current
         return current.copy(usageMs = current.usageMs + (pkg to (current.usageMs[pkg] ?: 0L) + ms))
+    }
+
+    fun opened(pkg: String, today: String): UsageLedger {
+        val current = forDay(today)
+        return current.copy(opens = current.opens + (pkg to (current.opens[pkg] ?: 0) + 1))
     }
 
     /**

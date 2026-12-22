@@ -1,6 +1,7 @@
 package com.stillpoint.app.service
 
 import android.os.Bundle
+import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.activity.addCallback
 import androidx.activity.compose.setContent
@@ -15,17 +16,26 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
 import com.stillpoint.app.core.BlockReason
+import com.stillpoint.app.core.formatClock
+import com.stillpoint.app.core.formatCountdown
 import com.stillpoint.app.core.formatMinutes
+import com.stillpoint.app.ui.ChoiceRow
 import com.stillpoint.app.ui.InkButton
 import com.stillpoint.app.ui.Muted
 import com.stillpoint.app.ui.PageGutter
 import com.stillpoint.app.ui.StillpointTheme
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+
+/** How long an app that asks first makes you wait. */
+private const val PAUSE_MS = 10_000L
+private val OpenMinutes = listOf(5, 10, 15, 30)
 
 /**
  * The full-screen stop page. It is an ordinary activity rather than a window drawn over other
@@ -45,7 +55,7 @@ class BlockActivity : ComponentActivity() {
         setContent {
             StillpointTheme {
                 val info by BlockGate.current.collectAsState()
-                info?.let { StopPage(it, onLeave = ::goHome) }
+                info?.let { StopPage(it, onLeave = ::goHome, onOpen = BlockGate::openFor) }
             }
         }
     }
@@ -67,7 +77,7 @@ class BlockActivity : ComponentActivity() {
 }
 
 @Composable
-internal fun StopPage(info: BlockGate.Info, onLeave: () -> Unit) {
+internal fun StopPage(info: BlockGate.Info, onLeave: () -> Unit, onOpen: (minutes: Int) -> Unit) {
     Column(
         Modifier
             .fillMaxSize()
@@ -79,17 +89,48 @@ internal fun StopPage(info: BlockGate.Info, onLeave: () -> Unit) {
             is BlockReason.AppLimit -> LimitMessage(info, reason.minutes, "That was its daily limit.")
             is BlockReason.GroupLimit ->
                 LimitMessage(info, reason.minutes, "That was the shared limit for ${reason.groupName}.")
-            BlockReason.Browser -> Message(
-                "${info.appLabel} is paused",
-                "Its settings can't be kept closed, so its own secure DNS could get around the adult site block. It opens again when blocking switches off. Chrome, Edge and Brave work.",
+            is BlockReason.InFocus -> Message(
+                "${info.appLabel} can wait",
+                "${reason.focus.name} is on until ${formatClock(reason.focus.until)}." +
+                    if (reason.focus.strict) " It can't be ended early." else " To end it early, open Focus in Stillpoint.",
             )
-            BlockReason.BrowserSettings -> Message(
-                "${info.appLabel}'s settings are locked",
-                "While adult sites are blocked, browser settings stay closed, so secure DNS can't be switched back on. To switch it off, use Fix secure DNS in Stillpoint's Browser lock.",
-            )
+            is BlockReason.Pause -> {
+                PauseMessage(info, reason.opens, onLeave, onOpen)
+                return@Column
+            }
         }
         InkButton("Go to home screen", onLeave)
     }
+}
+
+/** A moment to think, then how long to open for. Not opening is always the easier choice. */
+@Composable
+private fun PauseMessage(info: BlockGate.Info, opens: Int, onLeave: () -> Unit, onOpen: (minutes: Int) -> Unit) {
+    val left by produceState(PAUSE_MS, info.pkg, info.since) {
+        while (true) {
+            value = (info.since + PAUSE_MS - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
+            if (value == 0L) break
+            delay(200)
+        }
+    }
+    Text(
+        if (left > 0) formatCountdown(left) else "Still want to?",
+        style = if (left > 0) MaterialTheme.typography.displayLarge else MaterialTheme.typography.headlineLarge,
+        modifier = Modifier.padding(bottom = 12.dp),
+    )
+    Message(
+        "Open ${info.appLabel}?",
+        when (opens) {
+            0 -> "You haven't opened it today."
+            1 -> "You've opened it once today."
+            else -> "You've opened it $opens times today."
+        },
+    )
+    if (left == 0L) {
+        Muted("Open it for", Modifier.padding(bottom = 8.dp))
+        ChoiceRow(OpenMinutes, null, ::formatMinutes, onOpen)
+    }
+    InkButton("Not now", onLeave, Modifier.padding(top = 20.dp))
 }
 
 @Composable

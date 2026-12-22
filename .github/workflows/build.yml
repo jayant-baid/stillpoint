@@ -33,6 +33,6 @@ jobs:
           MANIFEST=$(find app/build/intermediates -name AndroidManifest.xml -path '*debug*' | head -1)
           test -n "$MANIFEST"
           if grep -q 'android.permission.INTERNET' "$MANIFEST"; then
-            echo "Stillpoint stays offline. Adult sites are filtered by Private DNS. See CONTRIBUTING.md." >&2
+            echo "Stillpoint stays offline. Adult sites are blocked by browser policies. See CONTRIBUTING.md." >&2
             exit 1
           fi

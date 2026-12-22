@@ -2,7 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Security: Stillpoint never goes online. Adult sites are filtered by Android's Private DNS. -->
+    <!-- Security: Stillpoint never goes online. Adult sites are blocked by the browser itself. -->
     <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
 
     <!-- Security: not needed, so stripped even if a library asks for it. -->
@@ -26,7 +26,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
-    <!-- Switches the system grayscale filter and Private DNS. Only grantable once over ADB; see README. -->
+    <!-- Switches the system grayscale filter. Only grantable once over ADB; see README. -->
     <uses-permission
         android:name="android.permission.WRITE_SECURE_SETTINGS"
         tools:ignore="ProtectedPermissions" />

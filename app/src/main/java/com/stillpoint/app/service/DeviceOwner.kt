@@ -11,8 +11,6 @@ import android.os.SystemClock
 import android.os.UserManager
 import android.util.Log
 import com.stillpoint.app.core.AdultFilter
-import java.util.concurrent.Executors
-import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Android calls this only after Stillpoint is made the Device Owner over USB, once (see README). It
@@ -21,25 +19,19 @@ import java.util.concurrent.atomic.AtomicBoolean
 class OwnerReceiver : DeviceAdminReceiver()
 
 /**
- * What a Device Owner adds to the adult site block, without a VPN: Private DNS is set and locked in
- * Android's settings, other VPN apps can't be set up to get around it, browsers that read Chrome's
- * policies can't look sites up themselves, and other browsers are hidden. The date and time are locked
- * too, so the 48-hour wait to switch off can't be skipped by moving the clock. While Stillpoint is the
+ * The adult site block. Browsers that read Chrome's policies are given a list of sites to refuse, and
+ * other browsers are hidden. DNS, VPN and browser settings are left alone. The date and time are locked,
+ * so the 48-hour wait to switch off can't be skipped by moving the clock. While Stillpoint is the
  * owner, it also can't be uninstalled. Everything is taken back when the block switches off.
  */
 object DeviceOwner {
     private const val TAG = "DeviceOwner"
     private const val CHECK_MS = 30_000L
-    private const val DNS_RETRY_MS = 60_000L
     private const val PREFS = "device_owner"
     private const val KEY_HIDDEN = "hidden_browsers"
 
-    /** Setting Private DNS waits for the network, so it never runs on the main thread. */
-    private val worker = Executors.newSingleThreadExecutor()
-    private val settingDns = AtomicBoolean(false)
     private var lastCheck = Long.MIN_VALUE / 2
     private var lastWanted: Boolean? = null
-    private var lastDnsTry = Long.MIN_VALUE / 2
 
     private fun admin(context: Context) = ComponentName(context, OwnerReceiver::class.java)
 
@@ -62,39 +54,16 @@ object DeviceOwner {
         lastCheck = now
         if (!isOwner(context)) return
         try {
-            restrict(context, UserManager.DISALLOW_CONFIG_VPN, on)
             restrict(context, UserManager.DISALLOW_CONFIG_DATE_TIME, on)
+            // Versions before 0.12 locked these. Blocking doesn't depend on them any more.
+            restrict(context, UserManager.DISALLOW_CONFIG_VPN, false)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                restrict(context, UserManager.DISALLOW_CONFIG_PRIVATE_DNS, on)
+                restrict(context, UserManager.DISALLOW_CONFIG_PRIVATE_DNS, false)
             }
             browsers(context, on)
             hideOtherBrowsers(context, on)
         } catch (e: SecurityException) {
             Log.w(TAG, "Android refused a lock", e)
-        }
-    }
-
-    /**
-     * Sets the filter as Private DNS when Stillpoint can't write the setting itself. Android checks
-     * the server first, so it fails on a network that blocks Private DNS and is tried again later.
-     */
-    fun setFilterDns(context: Context, strict: Boolean) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || !isOwner(context)) return
-        val now = SystemClock.elapsedRealtime()
-        if (now - lastDnsTry < DNS_RETRY_MS || !settingDns.compareAndSet(false, true)) return
-        lastDnsTry = now
-        val app = context.applicationContext
-        worker.execute {
-            try {
-                val result = dpm(app).setGlobalPrivateDnsModeSpecifiedHost(admin(app), AdultFilter.host(strict))
-                if (result != DevicePolicyManager.PRIVATE_DNS_SET_NO_ERROR) {
-                    Log.w(TAG, "Android didn't accept the filter yet: $result")
-                }
-            } catch (e: RuntimeException) {
-                Log.w(TAG, "Could not set Private DNS", e)
-            } finally {
-                settingDns.set(false)
-            }
         }
     }
 
@@ -144,8 +113,8 @@ object DeviceOwner {
     }
 
     /**
-     * Hides browsers that don't read Chrome's policies, such as Firefox, since they could use a DNS
-     * service of their own. Hidden isn't uninstalled: their data stays, and they come back when the
+     * Hides browsers that don't read Chrome's policies, such as Firefox, since they would open any
+     * site. Hidden isn't uninstalled: their data stays, and they come back when the
      * block switches off. The list is remembered, so a hidden browser is never forgotten.
      */
     private fun hideOtherBrowsers(context: Context, on: Boolean) {

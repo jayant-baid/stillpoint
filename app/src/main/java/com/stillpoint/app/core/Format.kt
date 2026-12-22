@@ -1,5 +1,8 @@
 package com.stillpoint.app.core
 
+import java.time.Instant
+import java.time.ZoneId
+
 fun formatMinutes(minutes: Int): String {
     val hours = minutes / 60
     val rest = minutes % 60
@@ -18,6 +21,10 @@ fun formatResetTime(minuteOfDay: Int): String {
     val minute = (minuteOfDay % 60).toString().padStart(2, '0')
     return "$hour12:$minute ${if (hour < 12) "AM" else "PM"}"
 }
+
+/** The time of day in words, such as "5:30 PM". */
+fun formatClock(epochMs: Long, zone: ZoneId = ZoneId.systemDefault()): String =
+    Instant.ofEpochMilli(epochMs).atZone(zone).let { formatResetTime(it.hour * 60 + it.minute) }
 
 /** Rounds down, so the display never claims more time was used than really was. */
 fun formatUsage(ms: Long): String =

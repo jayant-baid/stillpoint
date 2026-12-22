@@ -23,9 +23,24 @@ object Codec {
         put("resetMinute", config.resetMinute)
         put("blockAdultSites", config.blockAdultSites)
         put("adultOffAt", config.adultOffAt)
-        put("browserSettingsLock", config.browserLock)
-        put("strictFilter", config.strictFilter)
-        put("browserSettingsOpenUntil", config.browserSettingsOpenUntil)
+        put("focusApps", JSONArray(config.focusApps.toList()))
+        put("focusUntil", config.focusUntil)
+        put("focusStrict", config.focusStrict)
+        put("focusSchedules", JSONArray().apply {
+            config.focusSchedules.forEach { schedule ->
+                put(JSONObject().apply {
+                    put("id", schedule.id)
+                    put("name", schedule.name)
+                    put("start", schedule.startMinute)
+                    put("end", schedule.endMinute)
+                    put("days", JSONArray(schedule.days.toList()))
+                })
+            }
+        })
+        put("focusEndedAt", config.focusEndedAt)
+        put("pauseApps", JSONArray(config.pauseApps.toList()))
+        put("dailyGoalMinutes", config.dailyGoalMinutes)
+        put("goalSince", config.goalSince)
     }.toString()
 
     fun decodeConfig(text: String): Config {
@@ -34,6 +49,8 @@ object Codec {
         val groups = json.getJSONArray("groups")
         // Absent in settings saved before version 0.4.
         val pauses = json.optJSONObject("grayscalePauses") ?: JSONObject()
+        // Focus, pauses and the goal are absent in settings saved before version 0.12.
+        val schedules = json.optJSONArray("focusSchedules") ?: JSONArray()
         return Config(
             appLimits = limits.keys().asSequence().associateWith { limits.getInt(it) },
             groups = List(groups.length()) { i ->
@@ -55,26 +72,54 @@ object Codec {
             blockAdultSites = json.optBoolean("blockAdultSites", false),
             // Absent in settings saved before version 0.8.
             adultOffAt = json.optLong("adultOffAt", 0L),
-            // Absent before version 0.10.2. The "browserLock" of 0.10.0 meant only chosen browsers
-            // opened; it's left behind, so the new lock starts off and secure DNS can be checked first.
-            browserLock = json.optBoolean("browserSettingsLock", false),
-            strictFilter = json.optBoolean("strictFilter", false),
-            browserSettingsOpenUntil = json.optLong("browserSettingsOpenUntil", 0L),
+            focusApps = json.optJSONArray("focusApps")?.toStringSet().orEmpty(),
+            focusUntil = json.optLong("focusUntil", 0L),
+            focusStrict = json.optBoolean("focusStrict", false),
+            focusSchedules = List(schedules.length()) { i ->
+                val schedule = schedules.getJSONObject(i)
+                val days = schedule.getJSONArray("days")
+                FocusSchedule(
+                    id = schedule.getString("id"),
+                    name = schedule.getString("name"),
+                    startMinute = schedule.getInt("start"),
+                    endMinute = schedule.getInt("end"),
+                    days = List(days.length()) { days.getInt(it) }.toSet(),
+                )
+            },
+            focusEndedAt = json.optLong("focusEndedAt", 0L),
+            pauseApps = json.optJSONArray("pauseApps")?.toStringSet().orEmpty(),
+            dailyGoalMinutes = json.optInt("dailyGoalMinutes", 0),
+            goalSince = json.optString("goalSince", ""),
         )
     }
 
     fun encodeLedger(ledger: UsageLedger): String = JSONObject().apply {
         put("day", ledger.day)
         put("usageMs", JSONObject().apply { ledger.usageMs.forEach { (k, v) -> put(k, v) } })
+        put("opens", JSONObject().apply { ledger.opens.forEach { (k, v) -> put(k, v) } })
     }.toString()
 
     fun decodeLedger(text: String): UsageLedger {
         val json = JSONObject(text)
         val usage = json.getJSONObject("usageMs")
+        val opens = json.optJSONObject("opens") ?: JSONObject()
         return UsageLedger(
             day = json.getString("day"),
             usageMs = usage.keys().asSequence().associateWith { usage.getLong(it) },
+            opens = opens.keys().asSequence().associateWith { opens.getInt(it) },
         )
+    }
+
+    fun encodeHistory(days: List<DayRecord>): String = JSONArray().apply {
+        days.forEach { put(JSONObject().put("day", it.day).put("totalMs", it.totalMs).put("goal", it.goalMinutes)) }
+    }.toString()
+
+    fun decodeHistory(text: String): List<DayRecord> {
+        val json = JSONArray(text)
+        return List(json.length()) { i ->
+            val day = json.getJSONObject(i)
+            DayRecord(day.getString("day"), day.getLong("totalMs"), day.getInt("goal"))
+        }
     }
 
     private fun JSONArray.toStringSet(): Set<String> = List(length()) { getString(it) }.toSet()

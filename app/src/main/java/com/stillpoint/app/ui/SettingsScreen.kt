@@ -34,7 +34,6 @@ import com.stillpoint.app.R
 import com.stillpoint.app.core.Config
 import com.stillpoint.app.core.formatResetTime
 import com.stillpoint.app.data.Store
-import com.stillpoint.app.service.AdultFilterController
 import kotlin.math.roundToInt
 
 data class SetupState(
@@ -100,9 +99,9 @@ fun SettingsScreen(
             item {
                 SetupStep(
                     number = 3,
-                    title = "Grayscale and adult sites (optional)",
+                    title = "Grayscale (optional)",
                     done = setup.grayscaleAllowed,
-                    body = "Only for grayscale and blocking adult sites. Android only gives this over USB, once. On OnePlus, Oppo and Realme, first turn on Disable permission monitoring in Developer options and restart. Then run this on a computer:",
+                    body = "Only for grayscale. Android only gives this over USB, once. On OnePlus, Oppo and Realme, first turn on Disable permission monitoring in Developer options and restart. Then run this on a computer:",
                 ) {
                     Text(
                         GRANT_COMMAND,
@@ -162,20 +161,18 @@ fun SettingsScreen(
             }
         }
 
-        if (AdultFilterController.isSupported) {
-            item { SectionLabel("Adult sites") }
-            item { OwnerLockCard(config) }
-        }
+        item { SectionLabel("Adult sites") }
+        item { OwnerLockCard(config) }
 
         item { SectionLabel("Privacy and security") }
         item {
             Column(Modifier.card().fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp)) {
-                Fact("No internet access", "Stillpoint can't go online at all. If you block adult sites, Android itself asks a family filter (Cloudflare, or CleanBrowsing when strict) for the names of sites, as Private DNS. Stillpoint sends nothing.")
+                Fact("No internet access", "Stillpoint can't go online at all, and sends nothing.")
                 Fact("Stays on this phone", "Your limits and usage are stored only in this app, and are left out of backups.")
                 Fact("No accessibility access", "Stillpoint sees which apps you open and when, using Usage Access. It can't read what's on your screen, what you type, or your messages.")
-                Fact("Two system settings", "The optional permission is used only for the colour filter and, if you block adult sites, Private DNS.")
-                Fact("No VPN", "Blocking uses Android's own Private DNS, so no app sees a VPN.")
-                Fact("Device Owner, only if you set it up", "Used only to lock Private DNS, VPN and date settings, hide other browsers while blocking is on, and keep Stillpoint installed. It can't see your accounts, files or messages.")
+                Fact("One system setting", "The optional permission is used only for the colour filter. After an update from an older version, it also puts your own Private DNS setting back, once.")
+                Fact("No VPN and no DNS changes", "Adult sites are blocked inside the browser, so your connection isn't touched.")
+                Fact("Device Owner, only if you set it up", "Used only to give browsers the list of blocked sites, lock date settings and hide other browsers while blocking is on, and keep Stillpoint installed. It can't see your accounts, files or messages.")
                 Fact("Easy to remove", "Switch off adult site blocking first, which takes 48 hours, and stop being Device Owner if you set it up. Then uninstalling removes Stillpoint's permissions and data.")
             }
             Muted("Version $versionName", Modifier.padding(horizontal = PageGutter, vertical = 20.dp))

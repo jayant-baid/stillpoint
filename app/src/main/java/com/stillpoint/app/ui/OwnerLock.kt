@@ -50,9 +50,9 @@ internal fun OwnerLockCard(config: Config) {
     LinkCard(
         title = "Device Owner lock",
         body = when {
-            !owner -> "Not set up. Locks the adult site block so it can't be undone in Android's settings. One-time setup from a computer."
+            !owner -> "Not set up. Blocking adult sites needs it. One-time setup from a computer."
             config.blockAdultSites ->
-                "On. Private DNS, VPN and date settings are locked, other browsers are hidden, and Stillpoint can't be uninstalled."
+                "On. Date settings are locked, other browsers are hidden, and Stillpoint can't be uninstalled."
             else -> "Set up. While adult sites aren't blocked, only uninstalling is locked."
         },
         onClick = { open = true },
@@ -112,7 +112,7 @@ private fun OwnerDialog(blocking: Boolean, onRelease: () -> Unit, onDismiss: () 
         Text("Device Owner lock", style = MaterialTheme.typography.titleMedium)
         Muted(
             if (blocking) {
-                "While adult sites are blocked, Private DNS, VPN and date settings stay locked, other browsers stay hidden and Stillpoint can't be uninstalled. To stop being Device Owner, switch blocking off first."
+                "While adult sites are blocked, date settings stay locked, other browsers stay hidden and Stillpoint can't be uninstalled. To stop being Device Owner, switch blocking off first."
             } else {
                 "Only uninstalling is locked now. Stop being Device Owner if you want to uninstall Stillpoint. Setting it up again needs the computer and the accounts step."
             },

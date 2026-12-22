@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.stillpoint.app.core.Config
+import com.stillpoint.app.core.DayRecord
 import com.stillpoint.app.core.LimitEngine
 import com.stillpoint.app.core.formatResetTime
 import com.stillpoint.app.core.formatUsage
@@ -37,6 +38,7 @@ import java.time.format.DateTimeFormatter
 
 private val DateLine = DateTimeFormatter.ofPattern("EEEE d MMMM")
 private const val MAX_RINGS = 3
+private const val DAYS_SHOWN = 7
 
 /** An app or a group with a limit. A group has no app of its own to edit. */
 private data class LimitLine(
@@ -55,11 +57,14 @@ fun TodayScreen(
     apps: List<InstalledApp>?,
     config: Config,
     usage: Map<String, Long>,
+    history: List<DayRecord>,
     onOpenSettings: () -> Unit,
     onOpenApps: () -> Unit,
     onOpenGroups: () -> Unit,
 ) {
     var editing by remember { mutableStateOf<InstalledApp?>(null) }
+    var settingGoal by remember { mutableStateOf(false) }
+    val lastDays = history.takeLast(DAYS_SHOWN).reversed()
     val loaded = apps.orEmpty()
     val byPackage = remember(loaded) { loaded.associateBy { it.pkg } }
     val appLines = config.appLimits.mapNotNull { (pkg, minutes) ->
@@ -84,6 +89,7 @@ fun TodayScreen(
     LazyColumn(Modifier.fillMaxSize()) {
         item { PageHeader("Today", onSettings = onOpenSettings) }
         item { DayPanel(usage.values.sum(), lines.take(MAX_RINGS), formatResetTime(config.resetMinute)) }
+        item { GoalCard(config, history, usage.values.sum(), onClick = { settingGoal = true }) }
         if (apps == null) {
             item { Muted("Loading your apps", Modifier.padding(PageGutter)) }
         }
@@ -120,8 +126,15 @@ fun TodayScreen(
                 )
             }
         }
+        if (lastDays.isNotEmpty()) {
+            item { SectionLabel("Earlier days") }
+            itemsIndexed(lastDays, key = { _, it -> "day:${it.day}" }) { index, record ->
+                DayRow(record, Modifier.listRow(index, lastDays.size))
+            }
+        }
     }
 
+    if (settingGoal) GoalSheet(config, onDone = { settingGoal = false })
     editing?.let { app -> EditLimit(app, config, usage, onDone = { editing = null }) }
 }
 

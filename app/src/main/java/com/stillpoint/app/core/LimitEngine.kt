@@ -10,8 +10,8 @@ object LimitEngine {
     /**
      * What should happen while [pkg] is in the foreground. A null [pkg] means no app is known to
      * be open. [exempt] apps (this app, the home screen) can never be blocked or turned gray.
-     * [activity] is the screen of [pkg] that is showing, [browsers] the installed browsers, and
-     * [lockable] those whose settings are a screen of their own.
+     * [focus] is the session running now, [openUntil] how long each app that asks first was opened
+     * for, and [opens] how often it was opened today.
      */
     fun decide(
         pkg: String?,
@@ -19,13 +19,17 @@ object LimitEngine {
         usageMs: Map<String, Long>,
         nowMs: Long,
         exempt: Set<String> = emptySet(),
-        activity: String? = null,
-        browsers: Set<String> = emptySet(),
-        lockable: Set<String> = emptySet(),
+        focus: Focus? = null,
+        openUntil: Map<String, Long> = emptyMap(),
+        opens: Map<String, Int> = emptyMap(),
     ): Decision {
         if (pkg == null || pkg in exempt) return Decision(block = null, grayscale = false)
+        // A limit lasts longest, so it's the one to tell about. Asking first comes last.
+        val block = blockReason(pkg, config, usageMs)
+            ?: focus?.takeIf { pkg in config.focusApps }?.let { BlockReason.InFocus(it) }
+            ?: BlockReason.Pause(opens[pkg] ?: 0).takeIf { pkg in config.pauseApps && nowMs >= (openUntil[pkg] ?: 0L) }
         return Decision(
-            block = BrowserLock.blockReason(pkg, activity, config, browsers, lockable, nowMs) ?: blockReason(pkg, config, usageMs),
+            block = block,
             grayscale = config.grayscaleEnabled && config.isGrayApp(pkg, nowMs),
         )
     }

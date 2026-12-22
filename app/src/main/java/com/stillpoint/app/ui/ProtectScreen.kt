@@ -24,10 +24,8 @@ import com.stillpoint.app.core.LimitEngine
 import com.stillpoint.app.core.formatResetTime
 import com.stillpoint.app.core.withAdultOffCancelled
 import com.stillpoint.app.core.withAdultOffRequested
-import com.stillpoint.app.core.withStrictFilterOff
-import com.stillpoint.app.core.withStrictFilterOn
 import com.stillpoint.app.data.Store
-import com.stillpoint.app.service.AdultFilterController
+import com.stillpoint.app.service.PrivateDnsCleanup
 import kotlinx.coroutines.delay
 import java.time.Instant
 import java.time.ZoneId
@@ -41,31 +39,25 @@ private val WhenFormat = DateTimeFormatter.ofPattern("EEE d MMM, h:mm a", Locale
 private fun formatWhen(epochMs: Long): String =
     Instant.ofEpochMilli(epochMs).atZone(ZoneId.systemDefault()).format(WhenFormat)
 
-private enum class Ask { AdultOn, AdultOff, LockOff, StrictOff }
+private enum class Ask { AdultOn, AdultOff, LockOff }
 
 @Composable
 fun ProtectScreen(
     config: Config,
     usage: Map<String, Long>,
-    setup: SetupState,
     onOpenSettings: () -> Unit,
-    onOpenSetup: () -> Unit,
     onOpenGrayscale: () -> Unit,
-    onOpenBrowsers: () -> Unit,
 ) {
     val context = LocalContext.current
     var ask by remember { mutableStateOf<Ask?>(null) }
     val anyLocked = LimitEngine.anyLocked(config, usage)
-    // Checked late and often, as the filter takes a moment to go on and can be changed elsewhere.
-    val filterWorks by produceState(true, config.blockAdultSites, config.strictFilter) {
-        value = true
-        while (config.blockAdultSites) {
+    val owner by rememberIsOwner()
+    val dnsStuck by produceState(false) {
+        while (true) {
+            value = PrivateDnsCleanup.isStuck(context)
             delay(1_500)
-            value = AdultFilterController.isApplied(context, config.strictFilter)
         }
     }
-    val owner by rememberIsOwner()
-    val canApply = AdultFilterController.canApply(context) || owner
     val resetLabel = formatResetTime(config.resetMinute)
 
     LazyColumn(Modifier.fillMaxSize()) {
@@ -74,60 +66,34 @@ fun ProtectScreen(
             SwitchCard(
                 title = "Block adult sites",
                 body = when {
-                    !AdultFilterController.isSupported -> "Needs Android 9 or newer."
+                    config.blockAdultSites && !owner -> "Nothing is blocked right now. Tap to switch this off."
                     config.blockAdultSites && config.adultOffAt != 0L ->
                         "Switching off on ${formatWhen(config.adultOffAt)}, as you asked. Tap to keep it on."
                     config.blockAdultSites ->
-                        "On, through Android's Private DNS. No VPN. Switching this off takes $OffDelayHours hours."
-                    !canApply -> "Needs the one-time permission or the Device Owner lock, both in Settings. Tap to set it up."
-                    else -> "Stops adult websites from opening on the whole phone, using a family filter."
+                        "On in Chrome, Edge and Brave, without touching DNS. Switching this off takes $OffDelayHours hours."
+                    !owner -> "Needs the Device Owner lock, set up once from a computer. Tap to see how."
+                    else -> "Chrome, Edge and Brave refuse known adult sites themselves, so browsing doesn't slow down."
                 },
                 checked = config.blockAdultSites,
-                enabled = AdultFilterController.isSupported,
                 warning = when {
-                    !config.blockAdultSites -> null
-                    !canApply -> "Not protected. The permission is missing, so finish setup in Settings."
-                    !filterWorks -> "Not protected yet. Android hasn't accepted the filter. Some Wi-Fi blocks Private DNS."
+                    dnsStuck -> "Private DNS still points at the old filter. Switch it off in Android's settings, under Private DNS."
+                    config.blockAdultSites && !owner ->
+                        "Not protected. The old DNS filter is gone, and its replacement needs the Device Owner lock in Settings."
                     else -> null
                 },
                 onToggle = {
                     when {
+                        // Without the owner lock it blocks nothing, so there's nothing to wait for.
+                        config.blockAdultSites && !owner ->
+                            Store.updateConfig { it.copy(blockAdultSites = false, adultOffAt = 0L) }
                         // Keeping the block is always free and instant.
                         config.adultOffAt != 0L -> Store.updateConfig { it.withAdultOffCancelled() }
                         config.blockAdultSites -> ask = Ask.AdultOff
-                        !canApply -> onOpenSetup()
+                        !owner -> onOpenSettings()
                         else -> ask = Ask.AdultOn
                     }
                 },
             )
-        }
-        if (AdultFilterController.isSupported) {
-            item {
-                SwitchCard(
-                    title = "Strict filter",
-                    body = when {
-                        config.strictFilter && config.blockAdultSites ->
-                            "On. A browser's own secure DNS can't get around the block. Going back to standard takes a puzzle."
-                        config.strictFilter -> "On. Used whenever adult sites are blocked."
-                        else -> "Standard filter. Strict also stops a browser's own secure DNS, but puts YouTube in Restricted Mode and blocks Reddit."
-                    },
-                    checked = config.strictFilter,
-                    onToggle = {
-                        when {
-                            !config.strictFilter -> Store.updateConfig { it.withStrictFilterOn() }
-                            config.blockAdultSites -> ask = Ask.StrictOff
-                            else -> Store.updateConfig { it.withStrictFilterOff() }
-                        }
-                    },
-                )
-            }
-            item {
-                LinkCard(
-                    title = "Browser lock",
-                    body = browserLockSummary(config),
-                    onClick = onOpenBrowsers,
-                )
-            }
         }
         item {
             val count = config.grayscaleApps.size
@@ -167,7 +133,6 @@ fun ProtectScreen(
     val close = { ask = null }
     when (ask) {
         Ask.AdultOn -> AdultFilterDialog(
-            owner = owner,
             onConfirm = {
                 Store.updateConfig { it.copy(blockAdultSites = true) }
                 close()
@@ -193,22 +158,13 @@ fun ProtectScreen(
                 onDismiss = close,
             )
         }
-        Ask.StrictOff -> PuzzleDialog(
-            title = "Go back to the standard filter?",
-            keepLabel = "Keep it strict",
-            onSolved = {
-                Store.updateConfig { it.withStrictFilterOff(solvedPuzzle = true) }
-                close()
-            },
-            onDismiss = close,
-        )
         null -> Unit
     }
 }
 
 /** Says what changes before it does, because getting back out is deliberately slow. */
 @Composable
-internal fun AdultFilterDialog(owner: Boolean, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+internal fun AdultFilterDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
     Popup(onDismiss) {
         Text("Block adult sites?", style = MaterialTheme.typography.titleMedium)
         Column(
@@ -219,13 +175,8 @@ internal fun AdultFilterDialog(owner: Boolean, onConfirm: () -> Unit, onDismiss:
                 "Switching this off again takes $OffDelayHours hours.",
                 style = MaterialTheme.typography.bodyLarge,
             )
-            Muted("Android's Private DNS is set to a family filter, which refuses adult and malware sites for every app. There's no VPN, so no app complains about one.")
-            if (owner) {
-                Muted("As Device Owner, Stillpoint also locks Private DNS and VPN settings, and stops Chrome, Edge and Brave using a DNS service of their own.")
-            } else {
-                Muted("A browser set to its own secure DNS can get around the standard filter. Switch that off in your browser, or use the Strict filter.")
-            }
-            Muted("On a Wi-Fi that blocks Private DNS, pages won't load until you switch networks.")
+            Muted("Chrome, Edge and Brave get a list of ${AdultFilter.blocked.size} adult sites to refuse, and Google search turns SafeSearch on. The check happens inside the browser, so nothing slows down and its settings stay open.")
+            Muted("Other browsers, such as Firefox, are hidden until blocking ends. A site that isn't on the list still opens.")
         }
         InkButton("Block adult sites", onConfirm)
         Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.Center) {

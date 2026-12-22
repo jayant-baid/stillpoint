@@ -404,17 +404,25 @@ fun BottomSheet(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Un
 }
 
 @Composable
-fun LimitPicker(minutes: Int, onChange: (Int) -> Unit, modifier: Modifier = Modifier) {
+fun LimitPicker(
+    minutes: Int,
+    onChange: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    min: Int = MIN_LIMIT,
+    max: Int = MAX_LIMIT,
+    step: Int = LIMIT_STEP,
+    presets: List<Int> = Presets,
+) {
     Column(modifier) {
         Text(formatMinutes(minutes), style = MaterialTheme.typography.displayLarge)
         Slider(
             value = minutes.toFloat(),
             onValueChange = { onChange(it.roundToInt()) },
-            valueRange = MIN_LIMIT.toFloat()..MAX_LIMIT.toFloat(),
-            steps = (MAX_LIMIT - MIN_LIMIT) / LIMIT_STEP - 1,
+            valueRange = min.toFloat()..max.toFloat(),
+            steps = (max - min) / step - 1,
             colors = sliderColors(),
         )
-        ChoiceRow(Presets, minutes, ::formatMinutes, onChange)
+        ChoiceRow(presets, minutes, ::formatMinutes, onChange)
     }
 }
 

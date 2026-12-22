@@ -8,6 +8,7 @@ import com.stillpoint.app.core.AppEvent
 import com.stillpoint.app.core.UsageReplay
 import com.stillpoint.app.data.Apps
 import com.stillpoint.app.data.Store
+import java.time.LocalDate
 
 /**
  * Today's time per app from Android's usage record, which Digital Wellbeing reads too. Stillpoint's
@@ -29,6 +30,12 @@ object SystemUsage {
     private const val DEVICE_SHUTDOWN = 26
     private const val DEVICE_STARTUP = 27
 
+    /** Android keeps its record for about a week. */
+    private const val PAST_DAYS = 6L
+
+    /** The day the past was last filled in for. Finished days don't change, so once a day is enough. */
+    @Volatile private var filledFor: String? = null
+
     /** Reads the record and adds what Stillpoint missed to today's usage. */
     fun refresh(context: Context) {
         if (!hasUsageAccess(context)) return
@@ -38,8 +45,24 @@ object SystemUsage {
         if (now <= from) return
         try {
             Store.mergeUsage(read(context, from, now, Apps.exemptPackages(context)), day)
+            if (filledFor != day) {
+                fillPastDays(context, day)
+                filledFor = day
+            }
         } catch (e: RuntimeException) {
             Log.w(TAG, "Could not read Android's usage record", e)
+        }
+    }
+
+    /** Finished days Stillpoint missed, or saw only part of. */
+    private fun fillPastDays(context: Context, today: String) {
+        val exempt = Apps.exemptPackages(context)
+        for (back in PAST_DAYS downTo 1) {
+            val day = LocalDate.parse(today).minusDays(back)
+            val from = Store.dayStartMs(day.toString())
+            val to = Store.dayStartMs(day.plusDays(1).toString())
+            val total = read(context, from, to, exempt).values.sum()
+            if (total > 0) Store.recordDay(day.toString(), total)
         }
     }
 

@@ -29,12 +29,21 @@ data class Config(
     val blockAdultSites: Boolean = false,
     /** When the adult site block switches itself off, in epoch milliseconds. 0 while none is asked for. */
     val adultOffAt: Long = 0L,
-    /** While adult sites are blocked, browser settings don't open, so secure DNS stays off. */
-    val browserLock: Boolean = false,
-    /** Blocks with [AdultFilter.STRICT_HOST], which also stops a browser's own secure DNS. */
-    val strictFilter: Boolean = false,
-    /** Until when browser settings open anyway, so secure DNS can be switched off. */
-    val browserSettingsOpenUntil: Long = 0L,
+    /** Apps that don't open during a focus session. */
+    val focusApps: Set<String> = emptySet(),
+    /** When a session started by hand ends, in epoch milliseconds. */
+    val focusUntil: Long = 0L,
+    /** Whether that session can't be ended early. */
+    val focusStrict: Boolean = false,
+    val focusSchedules: List<FocusSchedule> = emptyList(),
+    /** When sessions were last ended early. Any schedule that had started by then stays off until its next run. */
+    val focusEndedAt: Long = 0L,
+    /** Apps that ask for a moment, and for how long, each time they open. */
+    val pauseApps: Set<String> = emptySet(),
+    /** Most time to spend in apps a day, or 0 for no goal. */
+    val dailyGoalMinutes: Int = 0,
+    /** The day the goal was first set, or empty. */
+    val goalSince: String = "",
 )
 
 /** Why an app is blocked. */
@@ -42,11 +51,11 @@ sealed interface BlockReason {
     data class AppLimit(val minutes: Int) : BlockReason
     data class GroupLimit(val groupName: String, val minutes: Int) : BlockReason
 
-    /** A browser whose settings can't be kept closed, so it could switch on its own DNS. */
-    data object Browser : BlockReason
+    /** A focus session is running. */
+    data class InFocus(val focus: Focus) : BlockReason
 
-    /** A browser's settings, where its own secure DNS could be switched on. */
-    data object BrowserSettings : BlockReason
+    /** Not blocked, but asks first. [opens] is how many times it was opened today. */
+    data class Pause(val opens: Int) : BlockReason
 }
 
 data class Decision(

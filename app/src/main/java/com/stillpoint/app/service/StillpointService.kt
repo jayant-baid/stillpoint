@@ -27,6 +27,7 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.stillpoint.app.MainActivity
 import com.stillpoint.app.R
+import com.stillpoint.app.core.FocusEngine
 import com.stillpoint.app.core.LimitEngine
 import com.stillpoint.app.core.formatResetTime
 import com.stillpoint.app.data.Apps
@@ -48,12 +49,8 @@ class StillpointService : Service() {
     private lateinit var grayscale: GrayscaleController
     private val overlay by lazy { StopOverlay(this) }
     private var exempt: Set<String> = emptySet()
-    @Volatile private var browsers: Set<String> = emptySet()
-    @Volatile private var lockable: Set<String> = emptySet()
 
     private var foreground: String? = null
-    /** The screen of [foreground] that is showing, such as a browser's settings. */
-    private var foregroundActivity: String? = null
     private var lastEventQuery = 0L
     private var lastAccrual = 0L
     private var lastSave = 0L
@@ -66,19 +63,13 @@ class StillpointService : Service() {
             accrue()
             Store.endPauses()
             Store.endAdultBlockIfDue()
-            // Puts Private DNS back if it was changed in Android's settings.
-            val config = Store.config.value
-            AdultFilterController.sync(this@StillpointService, config.blockAdultSites, config.strictFilter)
+            DeviceOwner.sync(this@StillpointService, Store.config.value.blockAdultSites)
             apply()
             val now = SystemClock.elapsedRealtime()
             if (now - lastRefresh >= REFRESH_INTERVAL_MS) {
                 lastRefresh = now
                 // Off the main thread. The time it adds is picked up by the next tick.
-                scope.launch(Dispatchers.Default) {
-                    SystemUsage.refresh(this@StillpointService)
-                    // Picks up a browser installed since, which the browser lock then keeps closed.
-                    findBrowsers()
-                }
+                scope.launch(Dispatchers.Default) { SystemUsage.refresh(this@StillpointService) }
             }
             if (now - lastSave >= SAVE_INTERVAL_MS) {
                 Store.saveUsage()
@@ -97,7 +88,6 @@ class StillpointService : Service() {
                 apply()
             } else {
                 exempt = Apps.exemptPackages(this@StillpointService)
-                findBrowsers()
                 lastAccrual = SystemClock.elapsedRealtime()
                 startTicking()
             }
@@ -111,7 +101,8 @@ class StillpointService : Service() {
         Store.init(this)
         grayscale = GrayscaleController(this)
         exempt = Apps.exemptPackages(this)
-        findBrowsers()
+        DeviceOwner.sync(this, Store.config.value.blockAdultSites)
+        PrivateDnsCleanup.run(this)
         ServiceCompat.startForeground(
             this,
             NOTIFICATION_ID,
@@ -152,13 +143,6 @@ class StillpointService : Service() {
         super.onDestroy()
     }
 
-    /** Picks up a browser installed since, which the browser lock then covers. */
-    private fun findBrowsers() {
-        val found = Browsers.installed(this)
-        lockable = found.filter { Browsers.canLockSettings(this, it) }.toSet()
-        browsers = found
-    }
-
     private fun startTicking() {
         handler.removeCallbacks(tick)
         handler.post(tick)
@@ -197,7 +181,6 @@ class StillpointService : Service() {
     private fun detectForeground() {
         if (!hasUsageAccess(this)) {
             foreground = null
-            foregroundActivity = null
             return
         }
         val now = System.currentTimeMillis()
@@ -209,7 +192,6 @@ class StillpointService : Service() {
 
         val event = UsageEvents.Event()
         var newest: String? = null
-        var newestActivity: String? = null
         while (events.hasNextEvent()) {
             events.getNextEvent(event)
             if (event.eventType != UsageEvents.Event.MOVE_TO_FOREGROUND) continue
@@ -217,12 +199,10 @@ class StillpointService : Service() {
             if (event.className == BlockActivity::class.java.name) continue
             if (event.packageName == SYSTEM_UI) continue
             newest = event.packageName
-            newestActivity = event.className
         }
         if (newest == null) return
         if (newest != foreground) accrue()
         foreground = newest
-        foregroundActivity = newestActivity
     }
 
     /** Adds the time since the last call to the foreground app. Blocked time doesn't count. */
@@ -242,24 +222,29 @@ class StillpointService : Service() {
             return
         }
         val pkg = foreground
+        val config = Store.config.value
+        val now = System.currentTimeMillis()
         val decision = LimitEngine.decide(
             pkg,
-            Store.config.value,
+            config,
             Store.usageToday(),
-            System.currentTimeMillis(),
+            now,
             exempt,
-            foregroundActivity,
-            browsers,
-            lockable,
+            FocusEngine.current(config, now),
+            Store.openUntil,
+            Store.opensToday(),
         )
         grayscale.set(decision.grayscale)
         val block = decision.block
         if (block != null && pkg != null && Settings.canDrawOverlays(this)) {
+            // The same stop page keeps its start, so its countdown isn't set back every second.
+            val shown = BlockGate.current.value?.takeIf { it.pkg == pkg && it.reason == block }
             BlockGate.current.value = BlockGate.Info(
                 pkg,
                 labelOf(pkg),
                 block,
-                formatResetTime(Store.config.value.resetMinute),
+                formatResetTime(config.resetMinute),
+                shown?.since ?: SystemClock.elapsedRealtime(),
             )
             showStopScreen()
         } else {
@@ -314,7 +299,7 @@ class StillpointService : Service() {
 
         fun start(context: Context) {
             Store.init(context)
-            // Guarding the adult site filter doesn't need usage access, but counting time does.
+            // Keeping the adult site block in place doesn't need usage access, but counting time does.
             if (!hasUsageAccess(context) && !Store.config.value.blockAdultSites) return
             try {
                 ContextCompat.startForegroundService(

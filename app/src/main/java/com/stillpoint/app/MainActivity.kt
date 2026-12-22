@@ -53,17 +53,20 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.stillpoint.app.data.Apps
 import com.stillpoint.app.data.InstalledApp
 import com.stillpoint.app.data.Store
-import com.stillpoint.app.service.AdultFilterController
+import com.stillpoint.app.service.DeviceOwner
 import com.stillpoint.app.service.GrayscaleController
+import com.stillpoint.app.service.PrivateDnsCleanup
 import com.stillpoint.app.service.StillpointService
 import com.stillpoint.app.service.SystemUsage
 import com.stillpoint.app.service.hasUsageAccess
-import com.stillpoint.app.ui.BrowserLockScreen
+import com.stillpoint.app.ui.FocusAppsScreen
+import com.stillpoint.app.ui.FocusScreen
 import com.stillpoint.app.ui.GRANT_COMMAND
 import com.stillpoint.app.ui.GrayscaleScreen
 import com.stillpoint.app.ui.LimitsScreen
 import com.stillpoint.app.ui.LimitsView
 import com.stillpoint.app.ui.PageGutter
+import com.stillpoint.app.ui.PauseAppsScreen
 import com.stillpoint.app.ui.ProtectScreen
 import com.stillpoint.app.ui.SettingsScreen
 import com.stillpoint.app.ui.SetupState
@@ -74,12 +77,13 @@ import kotlinx.coroutines.withContext
 
 private enum class Tab(val title: String, @DrawableRes val icon: Int) {
     Today("Today", R.drawable.ic_today),
+    Focus("Focus", R.drawable.ic_focus),
     Limits("Limits", R.drawable.ic_limits),
     Protect("Protect", R.drawable.ic_protect),
 }
 
 /** A page opened from a tab, which Back closes. */
-private enum class Page { Grayscale, Browsers, Settings, Setup }
+private enum class Page { Grayscale, FocusApps, PauseApps, Settings, Setup }
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -126,6 +130,7 @@ private fun Root(startTab: Tab) {
 
     val config by Store.config.collectAsStateWithLifecycle()
     val ledger by Store.ledger.collectAsStateWithLifecycle()
+    val history by Store.history.collectAsStateWithLifecycle()
     val usage = ledger.forDay(Store.today()).usageMs
     // Reloads on every return, so an app installed meanwhile shows up.
     val apps by produceState<List<InstalledApp>?>(initialValue = null, resumes) {
@@ -138,9 +143,10 @@ private fun Root(startTab: Tab) {
         withContext(Dispatchers.Default) { SystemUsage.refresh(context) }
     }
 
-    LaunchedEffect(config.blockAdultSites, config.strictFilter, resumes) {
+    LaunchedEffect(config.blockAdultSites, resumes) {
         Store.endAdultBlockIfDue()
-        AdultFilterController.sync(context, config.blockAdultSites, config.strictFilter)
+        DeviceOwner.sync(context, config.blockAdultSites)
+        PrivateDnsCleanup.run(context)
         StillpointService.start(context)
     }
     BackHandler(enabled = page != null || tab != Tab.Today) {
@@ -169,6 +175,7 @@ private fun Root(startTab: Tab) {
                         apps,
                         config,
                         usage,
+                        history,
                         onOpenSettings = { page = Page.Settings },
                         onOpenApps = {
                             limitsView = LimitsView.Apps
@@ -178,6 +185,12 @@ private fun Root(startTab: Tab) {
                             limitsView = LimitsView.Groups
                             tab = Tab.Limits
                         },
+                    )
+                    Tab.Focus -> FocusScreen(
+                        config,
+                        onOpenSettings = { page = Page.Settings },
+                        onOpenFocusApps = { page = Page.FocusApps },
+                        onOpenPauseApps = { page = Page.PauseApps },
                     )
                     Tab.Limits -> LimitsScreen(
                         view = limitsView,
@@ -192,15 +205,13 @@ private fun Root(startTab: Tab) {
                     Tab.Protect -> ProtectScreen(
                         config,
                         usage,
-                        setup,
                         onOpenSettings = { page = Page.Settings },
-                        onOpenSetup = { page = Page.Setup },
                         onOpenGrayscale = { page = Page.Grayscale },
-                        onOpenBrowsers = { page = Page.Browsers },
                     )
                 }
                 Page.Grayscale -> GrayscaleScreen(apps, config, onBack = { page = null })
-                Page.Browsers -> BrowserLockScreen(apps, config, onBack = { page = null })
+                Page.FocusApps -> FocusAppsScreen(apps, config, onBack = { page = null })
+                Page.PauseApps -> PauseAppsScreen(apps, config, onBack = { page = null })
                 Page.Settings, Page.Setup -> SettingsScreen(
                     setup = setup,
                     config = config,

@@ -20,44 +20,44 @@ import androidx.compose.ui.text.font.Typeface
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-// Pine and leaf greens, quiet enough that people's own app icons are the brightest thing on the page.
+// Deep and sky blues, quiet enough that people's own app icons are the brightest thing on the page.
 // A gray icon therefore stands out. `error` only ever means that time is running out or has run out,
 // or that something went wrong.
 private val Light = lightColorScheme(
-    primary = Color(0xFF25633F),
+    primary = Color(0xFF245A96),
     onPrimary = Color(0xFFFFFFFF),
-    primaryContainer = Color(0xFFCDE6C4),
-    onPrimaryContainer = Color(0xFF123A22),
-    background = Color(0xFFEFF3EC),
-    onBackground = Color(0xFF17231B),
+    primaryContainer = Color(0xFFC9DFF7),
+    onPrimaryContainer = Color(0xFF0F3157),
+    background = Color(0xFFEDF2F8),
+    onBackground = Color(0xFF152130),
     surface = Color(0xFFFFFFFF),
-    onSurface = Color(0xFF17231B),
-    surfaceVariant = Color(0xFFDFE7DB),
+    onSurface = Color(0xFF152130),
+    surfaceVariant = Color(0xFFDAE4EF),
     surfaceContainer = Color(0xFFFFFFFF),
     surfaceContainerHigh = Color(0xFFFFFFFF),
-    surfaceContainerHighest = Color(0xFFDFE7DB),
-    onSurfaceVariant = Color(0xFF566459),
-    outlineVariant = Color(0xFFDFE7DB),
-    outline = Color(0xFF7C8A7E),
+    surfaceContainerHighest = Color(0xFFDAE4EF),
+    onSurfaceVariant = Color(0xFF53616F),
+    outlineVariant = Color(0xFFDAE4EF),
+    outline = Color(0xFF7A8896),
     error = Color(0xFFC2371B),
 )
 
 private val Dark = darkColorScheme(
-    primary = Color(0xFF9BD3A4),
-    onPrimary = Color(0xFF0E2E19),
-    primaryContainer = Color(0xFF2A4C35),
-    onPrimaryContainer = Color(0xFFD2EFCF),
-    background = Color(0xFF101712),
-    onBackground = Color(0xFFE6EEE5),
-    surface = Color(0xFF1B251E),
-    onSurface = Color(0xFFE6EEE5),
-    surfaceVariant = Color(0xFF304035),
-    surfaceContainer = Color(0xFF1B251E),
-    surfaceContainerHigh = Color(0xFF1B251E),
-    surfaceContainerHighest = Color(0xFF304035),
-    onSurfaceVariant = Color(0xFFA1B0A4),
-    outlineVariant = Color(0xFF304035),
-    outline = Color(0xFF7C8A7E),
+    primary = Color(0xFF7DB1EC),
+    onPrimary = Color(0xFF051D38),
+    primaryContainer = Color(0xFF1A3C64),
+    onPrimaryContainer = Color(0xFFCFE3FA),
+    background = Color(0xFF080F1A),
+    onBackground = Color(0xFFE1EAF5),
+    surface = Color(0xFF0F1C2E),
+    onSurface = Color(0xFFE1EAF5),
+    surfaceVariant = Color(0xFF1C3049),
+    surfaceContainer = Color(0xFF0F1C2E),
+    surfaceContainerHigh = Color(0xFF0F1C2E),
+    surfaceContainerHighest = Color(0xFF1C3049),
+    onSurfaceVariant = Color(0xFF94A8C0),
+    outlineVariant = Color(0xFF1C3049),
+    outline = Color(0xFF7A8896),
     error = Color(0xFFFF8A6B),
 )
 
@@ -72,17 +72,17 @@ class PanelColors(
 
 private val PanelSignal = Color(0xFFFFA58A)
 private val LightPanel = PanelColors(
-    background = Color(0xFF25633F),
-    content = Color(0xFFF3FAEF),
-    muted = Color(0xFFCDE6C4),
-    track = Color(0xFF397752),
+    background = Color(0xFF245A96),
+    content = Color(0xFFF0F7FF),
+    muted = Color(0xFFC9DFF7),
+    track = Color(0xFF3A70AC),
     signal = PanelSignal,
 )
 private val DarkPanel = PanelColors(
-    background = Color(0xFF234431),
-    content = Color(0xFFD2EFCF),
-    muted = Color(0xFFB4CDB5),
-    track = Color(0xFF355A43),
+    background = Color(0xFF14335E),
+    content = Color(0xFFCFE3FA),
+    muted = Color(0xFFA6C3E4),
+    track = Color(0xFF28507F),
     signal = PanelSignal,
 )
 

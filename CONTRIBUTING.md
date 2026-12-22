@@ -11,11 +11,12 @@ Thanks for helping. You don't need to write code to contribute. These are all us
 
 This app holds powerful permissions, so these aren't up for negotiation in a pull request:
 
-1. **No internet, and no VPN.** Stillpoint never connects to anything. Adult sites are filtered by
-   Android's own Private DNS.
+1. **No internet, and no VPN.** Stillpoint never connects to anything, and never changes DNS.
+   Adult sites are blocked by the browser's own policies.
 2. **No accessibility service, and no reading screen content.** Banking and UPI apps treat that
    permission as a fraud risk, and Paytm refused to run alongside it.
-3. **`WRITE_SECURE_SETTINGS` is used only for the colour filter and Private DNS.**
+3. **`WRITE_SECURE_SETTINGS` is used only for the colour filter,** and once to undo the Private DNS
+   change that versions before 0.12 made.
 4. **Device Owner powers stay narrow.** Only the locks in `DeviceOwner` that protect the adult site
    block, all taken back when it's switched off, and a way to step down from inside the app.
 5. **Nothing new is exported** without a clear reason explained in the pull request.
@@ -53,7 +54,7 @@ phone and Android version you used.
 
 ## Design
 
-Quiet greens, so that app icons are the brightest thing on the page. An icon turns gray only when its
+Quiet blues, so that app icons are the brightest thing on the page. An icon turns gray only when its
 app is out of time, or on the Grayscale page when it opens without colour. `colorScheme.error` only
 ever means that time is running out, has run out, or something went wrong. Please keep it that way,
 and avoid decorative animation.

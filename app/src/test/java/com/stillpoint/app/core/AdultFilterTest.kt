@@ -7,18 +7,19 @@ import org.junit.Test
 
 class AdultFilterTest {
     @Test
-    fun `the filter counts as on only in strict mode with our host`() {
-        assertTrue(AdultFilter.isOn(AdultFilter.DNS))
-        assertFalse(AdultFilter.isOn(PrivateDns("opportunistic", AdultFilter.HOST)))
-        assertFalse(AdultFilter.isOn(PrivateDns("hostname", "dns.google")))
-        assertFalse(AdultFilter.isOn(PrivateDns(null, null)))
+    fun `only the old filter's own hosts are put back`() {
+        assertTrue(OldDnsFilter.isOurs(PrivateDns("hostname", "Family.cloudflare-dns.com")))
+        assertTrue(OldDnsFilter.isOurs(PrivateDns("hostname", "family-filter-dns.cleanbrowsing.org")))
+        assertFalse("switched off by hand", OldDnsFilter.isOurs(PrivateDns("off", "family.cloudflare-dns.com")))
+        assertFalse(OldDnsFilter.isOurs(PrivateDns("hostname", "dns.google")))
+        assertFalse(OldDnsFilter.isOurs(PrivateDns(null, null)))
     }
 
     @Test
     fun `restoring keeps the saved DNS, or falls back to automatic`() {
         val nextDns = PrivateDns("hostname", "abc123.dns.nextdns.io")
-        assertEquals(nextDns, AdultFilter.restored(nextDns))
-        assertEquals("opportunistic", AdultFilter.restored(PrivateDns(null, null)).mode)
+        assertEquals(nextDns, OldDnsFilter.restored(nextDns))
+        assertEquals("opportunistic", OldDnsFilter.restored(PrivateDns(null, null)).mode)
     }
 
     @Test
@@ -45,9 +46,26 @@ class AdultFilterTest {
     }
 
     @Test
-    fun `browsers are told to leave lookups to Private DNS`() {
-        assertEquals("off", AdultFilter.browserPolicies["DnsOverHttpsMode"])
-        assertTrue("com.android.chrome" in AdultFilter.policyBrowsers)
+    fun `browsers get the list as JSON text, within Chrome's limit`() {
+        val list = org.json.JSONArray(AdultFilter.browserPolicies["URLBlocklist"] as String)
+        assertEquals(AdultFilter.blocked.size, list.length())
+        assertTrue(list.length() in 100..AdultFilter.MAX_BLOCKED)
+        assertEquals(true, AdultFilter.browserPolicies["ForceGoogleSafeSearch"])
+        assertFalse("DNS is left alone", AdultFilter.browserPolicies.keys.any { "Dns" in it })
+        assertTrue("com.brave.browser" in AdultFilter.policyBrowsers)
+    }
+
+    @Test
+    fun `every entry is a plain host, so none can block more than it says`() {
+        AdultFilter.blocked.forEach { assertTrue(it, Regex("[a-z0-9-]+(\\.[a-z0-9-]+)*").matches(it)) }
+        listOf("com", "org", "net", "google.com", "reddit.com", "youtube.com").forEach { assertFalse(it, it in AdultFilter.blocked) }
+    }
+
+    @Test
+    fun `settings saved with the DNS filter and browser lock still load`() {
+        val old = "{\"browserSettingsLock\":true,\"strictFilter\":true,\"browserSettingsOpenUntil\":5," +
+            Codec.encodeConfig(Config(blockAdultSites = true)).removePrefix("{")
+        assertEquals(Config(blockAdultSites = true), Codec.decodeConfig(old))
     }
 
     @Test
@@ -96,23 +114,5 @@ class AdultFilterTest {
         run = run.answer("0")
         assertEquals(0, run.solved.size)
         assertFalse(run.isFinished)
-    }
-
-    @Test
-    fun `the strict filter has its own host, and only that counts as on`() {
-        assertTrue(AdultFilter.isOn(AdultFilter.dns(strict = true), strict = true))
-        assertFalse(AdultFilter.isOn(AdultFilter.DNS, strict = true))
-        assertFalse(AdultFilter.isOn(AdultFilter.dns(strict = true), strict = false))
-    }
-
-    @Test
-    fun `strict is free to switch on, and takes the puzzle to leave while blocking`() {
-        val blocking = Config(blockAdultSites = true)
-        assertTrue(blocking.withStrictFilterOn().strictFilter)
-        val strict = blocking.copy(strictFilter = true)
-        assertTrue(strict.withStrictFilterOff().strictFilter)
-        assertFalse(strict.withStrictFilterOff(solvedPuzzle = true).strictFilter)
-        assertFalse(Config(strictFilter = true).withStrictFilterOff().strictFilter)
-        assertEquals(strict, Codec.decodeConfig(Codec.encodeConfig(strict)))
     }
 }

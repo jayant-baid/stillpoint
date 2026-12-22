@@ -4,7 +4,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
-import com.stillpoint.app.core.BrowserLock
 
 object Browsers {
     /** Open web links but aren't browsers, and blocking them would break the phone. */
@@ -19,16 +18,5 @@ object Browsers {
             .filter { it.filter != null && it.filter.countDataAuthorities() == 0 }
             .map { it.activityInfo.packageName }
             .toSet() - NOT_BROWSERS - context.packageName
-    }
-
-    /**
-     * Whether the browser opens its settings as a screen of its own, which the lock can keep closed.
-     * Firefox doesn't, so allowing it would leave its secure DNS setting within reach.
-     */
-    fun canLockSettings(context: Context, pkg: String): Boolean = try {
-        context.packageManager.getPackageInfo(pkg, PackageManager.GET_ACTIVITIES)
-            .activities.orEmpty().any { BrowserLock.isSettingsScreen(it.name) }
-    } catch (_: PackageManager.NameNotFoundException) {
-        false
     }
 }

@@ -4,8 +4,11 @@ import android.content.Context
 import android.content.SharedPreferences
 import com.stillpoint.app.core.Codec
 import com.stillpoint.app.core.Config
+import com.stillpoint.app.core.DayRecord
+import com.stillpoint.app.core.History
 import com.stillpoint.app.core.ResetClock
 import com.stillpoint.app.core.UsageLedger
+import com.stillpoint.app.core.goalOn
 import com.stillpoint.app.core.withAdultOffDue
 import com.stillpoint.app.core.withoutEndedPauses
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -19,13 +22,24 @@ import java.time.ZoneId
 object Store {
     private const val KEY_CONFIG = "config"
     private const val KEY_LEDGER = "ledger"
+    private const val KEY_HISTORY = "history"
 
     private lateinit var prefs: SharedPreferences
     private val configFlow = MutableStateFlow(Config())
     private val ledgerFlow = MutableStateFlow(UsageLedger(today()))
 
+    private val historyFlow = MutableStateFlow<List<DayRecord>>(emptyList())
+
+    /** Apps opened after being asked, and until when. In memory: after a restart they ask again. */
+    @Volatile
+    var openUntil: Map<String, Long> = emptyMap()
+        private set
+
     val config: StateFlow<Config> = configFlow.asStateFlow()
     val ledger: StateFlow<UsageLedger> = ledgerFlow.asStateFlow()
+
+    /** Finished days, oldest first. */
+    val history: StateFlow<List<DayRecord>> = historyFlow.asStateFlow()
 
     @Synchronized
     fun init(context: Context) {
@@ -33,11 +47,13 @@ object Store {
         prefs = context.applicationContext.getSharedPreferences("stillpoint", Context.MODE_PRIVATE)
         prefs.getString(KEY_CONFIG, null)?.let { configFlow.value = Codec.decodeConfig(it) }
         prefs.getString(KEY_LEDGER, null)?.let { ledgerFlow.value = Codec.decodeLedger(it) }
+        prefs.getString(KEY_HISTORY, null)?.let { historyFlow.value = Codec.decodeHistory(it) }
     }
 
     fun today(): String = ResetClock.dayKey(LocalDateTime.now(), configFlow.value.resetMinute)
 
     fun setResetMinute(minute: Int) {
+        finishDay()
         val oldToday = today()
         updateConfig { it.copy(resetMinute = minute) }
         ledgerFlow.update { it.relabelled(oldToday, today()) }
@@ -69,16 +85,49 @@ object Store {
 
     /** Held in memory; the service calls [saveUsage] regularly so a restart loses seconds at most. */
     fun addUsage(pkg: String, ms: Long) {
+        finishDay()
         ledgerFlow.update { it.add(pkg, ms, today()) }
     }
 
+    /** Opens an app that asks first, for as long as was chosen. */
+    fun openFor(pkg: String, minutes: Int) {
+        finishDay()
+        openUntil = openUntil + (pkg to System.currentTimeMillis() + minutes * 60_000L)
+        ledgerFlow.update { it.opened(pkg, today()) }
+        saveUsage()
+    }
+
+    fun opensToday(): Map<String, Int> = ledgerFlow.value.forDay(today()).opens
+
+    /** Moves the last day into the history once a new one has begun. Has to come before any new time. */
+    @Synchronized
+    private fun finishDay() {
+        val today = today()
+        val last = ledgerFlow.value
+        if (last.day >= today) return
+        if (last.usageMs.isNotEmpty()) recordDay(last.day, last.usageMs.values.sum())
+        ledgerFlow.update { it.forDay(today) }
+        saveUsage()
+    }
+
+    /** Records a finished [day], or raises its total to what Android's own record says. */
+    @Synchronized
+    fun recordDay(day: String, totalMs: Long) {
+        if (day >= today()) return
+        val updated = History.record(historyFlow.value, DayRecord(day, totalMs, configFlow.value.goalOn(day)))
+        if (updated === historyFlow.value) return
+        historyFlow.value = updated
+        prefs.edit().putString(KEY_HISTORY, Codec.encodeHistory(updated)).apply()
+    }
+
     /** When today's usage began, in epoch milliseconds. */
-    fun dayStartMs(): Long = ResetClock.dayStart(today(), configFlow.value.resetMinute)
+    fun dayStartMs(day: String = today()): Long = ResetClock.dayStart(day, configFlow.value.resetMinute)
         .atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
 
     /** Brings today's time up to Android's own record of it, for [day] only. Safe from any thread. */
     fun mergeUsage(usage: Map<String, Long>, day: String) {
         if (day != today()) return
+        finishDay()
         ledgerFlow.update { it.withAtLeast(usage, day) }
     }
 

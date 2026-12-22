@@ -58,7 +58,7 @@ class StopOverlay(private val context: Context) {
                 setContent {
                     StillpointTheme {
                         val info by BlockGate.current.collectAsState()
-                        info?.let { StopPage(it, onLeave = ::leave) }
+                        info?.let { StopPage(it, onLeave = ::leave, onOpen = BlockGate::openFor) }
                     }
                 }
             },
