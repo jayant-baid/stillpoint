@@ -1,5 +1,10 @@
 # Publishing Stillpoint on F-Droid
 
+Stillpoint has [its own F-Droid repository](https://jayant-baid.github.io/stillpoint/fdroid/repo), which
+needs nobody's approval. After each GitHub release, add it there with `add-release.sh` and `publish.sh`,
+kept with the repository's private key on the developer's computer. The rest of this page is about the main
+F-Droid repository.
+
 F-Droid is free. It asks for six months of development in public first. Stillpoint's code went public on
 6 November 2026, so **the earliest date is 6 May 2027**, or sooner if there is proof that people use it,
 such as issues, stars or messages from users.

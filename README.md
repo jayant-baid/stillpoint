@@ -60,6 +60,17 @@ That's all you need for limits and groups. No computer is required.
 
 If a permission is grayed out, go to **App info > ⋮ > Allow restricted settings** and try again.
 
+### Or with the F-Droid app, for automatic updates
+
+In [F-Droid](https://f-droid.org), open **Settings > Repositories**, tap **+** and add:
+
+```
+https://jayant-baid.github.io/stillpoint/fdroid/repo?fingerprint=AA40E5AFD5EE03D9C37201844521C5EA39D7D109E2719603532AE9F3A47CDC60
+```
+
+Then search for Stillpoint. This is the developer's own repository, not F-Droid's main one, and F-Droid
+hasn't reviewed it. The app is the same file as in Releases, so you can switch between them.
+
 ### Optional: grayscale
 
 **Android 15 or newer:** open **Protect > Grayscale**, tap **Allow grayscale** and switch it on. Android
