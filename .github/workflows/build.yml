@@ -37,3 +37,9 @@ jobs:
             echo "Stillpoint stays offline. See CONTRIBUTING.md." >&2
             exit 1
           fi
+      # Anyone can check that this commit builds to the same file elsewhere. F-Droid does.
+      - name: Show the release build's checksum
+        run: |
+          rm -rf app/build
+          ./gradlew assembleRelease --no-build-cache
+          echo "::notice title=Unsigned release APK::$(sha256sum app/build/outputs/apk/release/app-release-unsigned.apk | cut -d' ' -f1)"

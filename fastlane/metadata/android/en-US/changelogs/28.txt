@@ -1,0 +1,5 @@
+- Grayscale without a computer on Android 15 and newer
+- Banking apps and adult site blocking work together
+- Browsers stay closed whenever sites can't be checked
+- Stillpoint can no longer see every app on your phone
+- A clear consent page before accessibility access

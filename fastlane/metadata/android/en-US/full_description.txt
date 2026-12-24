@@ -1,0 +1,21 @@
+Stillpoint helps you spend less time on your phone, without watching you. It has no internet permission, so nothing you do can leave your phone. There are no ads, accounts or analytics.
+
+<b>What it does</b>
+<ul>
+<li>Daily limits for apps, or one shared limit for a group of apps</li>
+<li>Focus sessions, started by hand or on a schedule, with a mode that can't be ended early</li>
+<li>Ask before opening: a 10 second wait before the apps you open out of habit</li>
+<li>Grayscale for only the apps you choose</li>
+<li>Closes adult sites and searches in Chrome, Edge, Brave and JioSphere</li>
+<li>A daily goal with a streak</li>
+<li>A lock, puzzles and waits that make your own rules harder to undo on impulse</li>
+</ul>
+
+<b>Permissions</b>
+<ul>
+<li>Usage access and Display over other apps are needed for limits</li>
+<li>Do Not Disturb access is optional, and only turns the screen gray, on Android 15 and newer. Older phones need one command from a computer for grayscale</li>
+<li>Accessibility access is optional, and only for closing adult sites. It reads the address bar in those four browsers and nothing else. Addresses are never saved. Some banking apps don't open beside it</li>
+</ul>
+
+This is a tool for self-control, not a parental control. It has been tested on one phone so far, a OnePlus on Android 16, and reports from other phones are welcome.

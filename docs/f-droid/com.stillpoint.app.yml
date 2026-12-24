@@ -1,0 +1,28 @@
+Categories:
+  - Digital Wellbeing
+License: GPL-3.0-only
+AuthorName: Jayant Baid
+SourceCode: https://github.com/jayant-baid/stillpoint
+IssueTracker: https://github.com/jayant-baid/stillpoint/issues
+Changelog: https://github.com/jayant-baid/stillpoint/releases
+
+AutoName: Stillpoint
+
+RepoType: git
+Repo: https://github.com/jayant-baid/stillpoint.git
+Binaries: https://github.com/jayant-baid/stillpoint/releases/download/v%v/app-release.apk
+
+Builds:
+  - versionName: VERSION
+    versionCode: 0
+    commit: FULL_COMMIT_HASH
+    subdir: app
+    gradle:
+      - yes
+
+AllowedAPKSigningKeys: c3b2fbf15c068374bd6d600840a5c19cdf5a84eb4d8c583600b40e86ecc1c21b
+
+AutoUpdateMode: Version
+UpdateCheckMode: Tags
+CurrentVersion: VERSION
+CurrentVersionCode: 0

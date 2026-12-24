@@ -1,0 +1,1 @@
+App limits, focus sessions and per-app grayscale, with no internet access

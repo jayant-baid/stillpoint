@@ -54,6 +54,11 @@ android {
         }
     }
 
+    // A block of data encrypted for Google, which F-Droid refuses. It would only list the libraries used.
+    dependenciesInfo {
+        includeInApk = false
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

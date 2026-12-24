@@ -1,4 +1,5 @@
-* text=auto
+# The same line endings everywhere, so a build on Windows matches one on Linux.
+* text=auto eol=lf
 gradlew text eol=lf
 *.bat text eol=crlf
 *.jar binary
