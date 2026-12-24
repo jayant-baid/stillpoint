@@ -1,0 +1,3 @@
+Works the same as 0.15.1. This release changes how the app is built:
+- Anyone can build the same file from the source code and check it, on Windows or Linux
+- Leaves out a block of data about libraries that only Google could read
