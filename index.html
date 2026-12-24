@@ -143,7 +143,7 @@ footer a { margin-right: 1.5rem; white-space: nowrap }
 // The screenshots drift past for ever: a second copy follows the first, and the jump back to the start
 // lands on an identical picture. Without scripts, or with animations turned off, it's a plain row to scroll.
 {
-  const SPEED = 34 // pixels a second
+  const SPEED = 50 // pixels a second
   const box = document.getElementById('shots'), track = box.firstElementChild, set = track.firstElementChild
   const still = matchMedia('(prefers-reduced-motion: reduce)')
   let motion, copy, resting = false, drag = null
