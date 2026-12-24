@@ -1,5 +1,6 @@
 package com.stillpoint.app
 
+import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -249,6 +250,7 @@ private fun Root(startTab: Tab) {
                         context.startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))
                     },
                     onCopyCommand = { copyToClipboard(context, GRANT_COMMAND) },
+                    onOpenPrivacyPolicy = { openWebPage(context, PRIVACY_POLICY) },
                 )
             }
         }
@@ -314,7 +316,18 @@ private fun TabBar(selected: Tab, onSelect: (Tab) -> Unit) {
     }
 }
 
+private const val PRIVACY_POLICY = "https://github.com/jayant-baid/stillpoint/blob/main/docs/privacy-policy.md"
+
+/** Opens in the browser, since Stillpoint has no internet access of its own. */
+private fun openWebPage(context: Context, url: String) {
+    try {
+        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+    } catch (_: ActivityNotFoundException) {
+        copyToClipboard(context, url)
+    }
+}
+
 internal fun copyToClipboard(context: Context, text: String) {
     context.getSystemService(ClipboardManager::class.java)
-        .setPrimaryClip(ClipData.newPlainText("ADB command", text))
+        .setPrimaryClip(ClipData.newPlainText("Stillpoint", text))
 }

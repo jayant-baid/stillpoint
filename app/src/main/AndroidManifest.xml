@@ -8,10 +8,28 @@
     <!-- Security: not needed, so stripped even if a library asks for it. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
 
-    <!-- Lists installed apps so you can choose them. -->
-    <uses-permission
-        android:name="android.permission.QUERY_ALL_PACKAGES"
-        tools:ignore="QueryAllPackagesPermission" />
+    <!-- The apps Stillpoint can see: ones you can open, home screens, browsers and the phone app.
+         Everything else stays hidden from it. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.HOME" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="https" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.DIAL" />
+        </intent>
+        <!-- Android Auto, which can be open for hours without being in the app drawer. -->
+        <package android:name="com.google.android.projection.gearhead" />
+    </queries>
 
     <!-- Shows which app is in front. Granted by you in Android's Usage Access settings. -->
     <uses-permission

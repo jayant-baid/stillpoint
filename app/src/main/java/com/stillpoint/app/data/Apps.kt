@@ -64,24 +64,26 @@ object Apps {
         apps
     }
 
+    /** Stands for every used app that Android doesn't let Stillpoint look up. */
+    const val OTHER = "other"
+
     /**
      * Name and icon for apps that aren't in the app drawer but were still used, such as Android Auto
-     * or the call screen. One uninstalled since goes by its package name. Not for the main thread.
+     * or the call screen. The rest, and any uninstalled since, share one line. Not for the main thread.
      */
     fun loadUnlisted(context: Context, packages: Set<String>): List<InstalledApp> {
         val pm = context.packageManager
         val px = iconPx(context)
-        return packages.map { pkg ->
-            val info = try {
-                pm.getApplicationInfo(pkg, 0)
+        val known = packages.mapNotNull { pkg ->
+            try {
+                val info = pm.getApplicationInfo(pkg, 0)
+                InstalledApp(pkg, info.loadLabel(pm).toString(), info.loadIcon(pm).toBitmap(px, px).asImageBitmap())
             } catch (_: PackageManager.NameNotFoundException) {
                 null
             }
-            InstalledApp(
-                pkg = pkg,
-                label = info?.loadLabel(pm)?.toString() ?: pkg,
-                icon = (info?.loadIcon(pm) ?: pm.defaultActivityIcon).toBitmap(px, px).asImageBitmap(),
-            )
         }
+        if (known.size == packages.size) return known
+        val icon = pm.defaultActivityIcon.toBitmap(px, px).asImageBitmap()
+        return known + InstalledApp(OTHER, "Other apps", icon)
     }
 }

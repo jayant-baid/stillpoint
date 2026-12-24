@@ -37,6 +37,7 @@ import com.stillpoint.app.core.DayRecord
 import com.stillpoint.app.core.LimitEngine
 import com.stillpoint.app.core.formatResetTime
 import com.stillpoint.app.core.formatUsage
+import com.stillpoint.app.data.Apps
 import com.stillpoint.app.data.InstalledApp
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -91,14 +92,16 @@ fun TodayScreen(
     }
     // Closest to running out first, which is also the order of the rings.
     val lines = (appLines + groupLines).sortedWith(compareBy({ -it.fraction }, { it.label.lowercase() }))
+    val named = byPackage.keys + unlisted.map { it.pkg }
+    val shownUsage = usage + (Apps.OTHER to usage.filterKeys { it !in named }.values.sum())
     val otherUses = (loaded + unlisted.filter { it.pkg !in byPackage })
-        .filter { it.pkg !in config.appLimits && (usage[it.pkg] ?: 0L) > 0L }
-        .sortedByDescending { usage[it.pkg] ?: 0L }
+        .filter { it.pkg !in config.appLimits && (shownUsage[it.pkg] ?: 0L) > 0L }
+        .sortedByDescending { shownUsage[it.pkg] ?: 0L }
     // Dozens of apps opened for a moment would bury the ones that took the day.
-    val shortUses = otherUses.count { (usage[it.pkg] ?: 0L) < SHORT_USE_MS }
+    val shortUses = otherUses.count { (shownUsage[it.pkg] ?: 0L) < SHORT_USE_MS }
     val folded = shortUses > 1 && shortUses < otherUses.size
     val others = if (folded && !showShortUses) otherUses.dropLast(shortUses) else otherUses
-    val longestUse = otherUses.firstOrNull()?.let { usage[it.pkg] } ?: 0L
+    val longestUse = otherUses.firstOrNull()?.let { shownUsage[it.pkg] } ?: 0L
 
     LazyColumn(Modifier.fillMaxSize()) {
         item { PageHeader("Today", onSettings = onOpenSettings) }
@@ -128,8 +131,8 @@ fun TodayScreen(
                     subtitle = if (LimitEngine.isUsedUp(app.pkg, config, usage)) "Its group is out of time" else null,
                     Modifier.listRow(index, others.size, if (app.pkg in byPackage) ({ editing = app }) else null),
                     grayIcon = LimitEngine.isUsedUp(app.pkg, config, usage),
-                    share = (usage[app.pkg] ?: 0L).toFloat() / longestUse,
-                ) { Muted(formatUsage(usage[app.pkg] ?: 0L)) }
+                    share = (shownUsage[app.pkg] ?: 0L).toFloat() / longestUse,
+                ) { Muted(formatUsage(shownUsage[app.pkg] ?: 0L)) }
             }
             if (folded) {
                 item {

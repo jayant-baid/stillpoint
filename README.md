@@ -93,7 +93,9 @@ This app asks for trust, so here is exactly what it does with it.
 | Accessibility (optional) | Closes adult sites | Limited to four browsers in [`site_block_service.xml`](app/src/main/res/xml/site_block_service.xml), and to their address bar in [`SiteBlockService`](app/src/main/java/com/stillpoint/app/service/SiteBlockService.kt) |
 | Do Not Disturb access, `ACCESS_NOTIFICATION_POLICY` (optional, Android 15 and newer) | Turns the screen gray | Used only for one mode that takes the colour away and lets every notification through, in [`GrayscaleMode`](app/src/main/java/com/stillpoint/app/service/GrayscaleMode.kt) |
 | `WRITE_SECURE_SETTINGS` (optional, for older phones) | Switches Android's colour filter | Powerful in general, but the code writes only the colour filter settings, in [`ColourFilter`](app/src/main/java/com/stillpoint/app/service/ColourFilter.kt), and, once after updating from a version before 0.12, puts your own Private DNS setting back, in [`PrivateDnsCleanup`](app/src/main/java/com/stillpoint/app/service/PrivateDnsCleanup.kt) |
-| `QUERY_ALL_PACKAGES` | Lists your apps so you can pick them | Stays on the phone |
+| Seeing other apps, `<queries>` | Lists the apps you can open so you can pick them, and finds browsers | Only apps you can open, home screens, browsers, the phone app and Android Auto. The rest are hidden from Stillpoint, and Today counts their time together as "Other apps" |
+
+The [privacy policy](docs/privacy-policy.md) says the same in plain words.
 
 - **No internet access at all.** Stillpoint can't send anything anywhere. There's no analytics, no
   accounts and no ads.
@@ -135,7 +137,7 @@ adb shell pm revoke com.stillpoint.app android.permission.WRITE_SECURE_SETTINGS
 
 ## Build
 
-Requires JDK 17 and the Android SDK (platform 35).
+Requires JDK 17 and the Android SDK (platform 36).
 
 ```bash
 ./gradlew testDebugUnitTest assembleDebug

@@ -28,7 +28,7 @@ This app holds powerful permissions, so these aren't up for negotiation in a pul
 
 ## Building and testing
 
-Requires JDK 17 and the Android SDK (platform 35). You don't need a signing key.
+Requires JDK 17 and the Android SDK (platform 36). You don't need a signing key.
 
 ```bash
 ./gradlew testDebugUnitTest assembleDebug

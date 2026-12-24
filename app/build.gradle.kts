@@ -19,14 +19,14 @@ val signing = Properties().apply {
 
 android {
     namespace = "com.stillpoint.app"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.stillpoint.app"
         minSdk = 26
-        targetSdk = 35
-        versionCode = 26
-        versionName = "0.14.0"
+        targetSdk = 36
+        versionCode = 27
+        versionName = "0.15.0"
     }
 
     signingConfigs {

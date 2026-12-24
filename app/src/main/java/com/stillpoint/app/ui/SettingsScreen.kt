@@ -69,6 +69,7 @@ fun SettingsScreen(
     onOpenGrayscaleAccess: () -> Unit,
     onOpenDeveloperOptions: () -> Unit,
     onCopyCommand: () -> Unit,
+    onOpenPrivacyPolicy: () -> Unit,
     onBack: () -> Unit,
     showSetup: Boolean,
 ) {
@@ -185,6 +186,7 @@ fun SettingsScreen(
                 Fact("No VPN and no DNS changes", "Your connection isn't touched.")
                 Fact("Easy to remove", "Uninstalling removes Stillpoint's permissions and data.")
             }
+            TextAction("Privacy policy", onOpenPrivacyPolicy, Modifier.padding(horizontal = PageGutter, vertical = 8.dp))
             Muted("Version $versionName", Modifier.padding(horizontal = PageGutter, vertical = 20.dp))
         }
     }

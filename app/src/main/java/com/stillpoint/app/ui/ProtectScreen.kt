@@ -42,7 +42,7 @@ private val WhenFormat = DateTimeFormatter.ofPattern("EEE d MMM, h:mm a", Locale
 private fun formatWhen(epochMs: Long): String =
     Instant.ofEpochMilli(epochMs).atZone(ZoneId.systemDefault()).format(WhenFormat)
 
-private enum class Ask { AdultOn, AdultOff, LockOff }
+private enum class Ask { AdultOn, SiteAccess, AdultOff, LockOff }
 
 @Composable
 fun ProtectScreen(
@@ -108,7 +108,7 @@ fun ProtectScreen(
                 LinkCard(
                     title = "Turn on accessibility access",
                     body = "Nothing is blocked without it. In Android's settings, find Stillpoint under downloaded or installed apps and turn it on.",
-                    onClick = openSiteAccess,
+                    onClick = { ask = Ask.SiteAccess },
                 )
             }
         }
@@ -151,9 +151,21 @@ fun ProtectScreen(
     when (ask) {
         Ask.AdultOn -> AdultOnDialog(
             onConfirm = {
+                if (siteAccess) {
+                    Store.updateConfig { it.copy(blockAdultSites = true) }
+                    close()
+                } else {
+                    ask = Ask.SiteAccess
+                }
+            },
+            onDismiss = close,
+        )
+        // Nothing is switched on until this is agreed to, so saying no leaves everything as it was.
+        Ask.SiteAccess -> SiteAccessDialog(
+            onAgree = {
                 Store.updateConfig { it.copy(blockAdultSites = true) }
                 close()
-                if (!siteAccess) openSiteAccess()
+                openSiteAccess()
             },
             onDismiss = close,
         )
@@ -180,7 +192,7 @@ fun ProtectScreen(
     }
 }
 
-/** Says what it reads and what it can break before Android's own warning does. */
+/** What changes, and what it can get in the way of. */
 @Composable
 private fun AdultOnDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
     Popup(onDismiss) {
@@ -190,12 +202,40 @@ private fun AdultOnDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text("Switching this off again takes $OFF_DELAY_HOURS hours.", style = MaterialTheme.typography.bodyLarge)
-            Muted("It needs Android's accessibility access. Stillpoint uses it only to read the address bar in Chrome, Edge, Brave and JioSphere. Nothing is saved or sent.")
+            Muted("Adult sites and searches close as soon as they open in Chrome, Edge, Brave and JioSphere.")
             Muted("Some payment apps, such as Paytm, may refuse to run while it's on. Other browsers stay closed, because Stillpoint can't check them.")
         }
         InkButton("Block adult sites", onConfirm)
         Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.Center) {
             TextAction("Cancel", onDismiss)
+        }
+    }
+}
+
+/**
+ * Google Play's rules ask for this before Android's accessibility settings open: on its own, inside
+ * the app, saying what is read and why, with a clear way to say no.
+ */
+@Composable
+private fun SiteAccessDialog(onAgree: () -> Unit, onDismiss: () -> Unit) {
+    Popup(onDismiss) {
+        Text("Let Stillpoint read web addresses?", style = MaterialTheme.typography.titleMedium)
+        Column(
+            Modifier.padding(top = 12.dp, bottom = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                "To close adult sites, Stillpoint uses Android's AccessibilityService API. It isn't used for anything else.",
+                style = MaterialTheme.typography.bodyLarge,
+            )
+            Muted("What it reads: the web address in the address bar of Chrome, Edge, Brave and JioSphere, while one of them is open.")
+            Muted("What it does: checks the address against a list on your phone. If it's an adult site or search, Stillpoint leaves the page and shows a stop page.")
+            Muted("Web addresses are never saved, and never leave your phone. Stillpoint doesn't read the page, what you type, or any other app.")
+            Muted("If you agree, Android's settings open. Find Stillpoint there and turn it on. You can turn it off there at any time.")
+        }
+        InkButton("Agree", onAgree)
+        Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.Center) {
+            TextAction("Not now", onDismiss)
         }
     }
 }
