@@ -34,8 +34,14 @@ section { padding: 4.5rem 0 0 }
 h2 { font-size: 2rem; line-height: 1.2; font-weight: 700; letter-spacing: -.02em; max-width: 22em }
 h3 { font-size: 1.25rem; font-weight: 650 }
 section p { max-width: 40em; margin-top: .75rem; color: var(--muted) }
-.shots { display: flex; gap: 1rem; overflow-x: auto; margin-top: 2rem; padding: 0 max(1.5rem, calc((100% - 68rem) / 2 + 1.5rem)) 1rem; scroll-snap-type: x proximity }
-.shots img { width: 15rem; height: auto; flex: none; border-radius: 1.25rem; scroll-snap-align: center }
+.shots { overflow-x: auto; max-width: 200rem; margin: 2rem auto 0 }
+.track { display: flex; width: max-content }
+.set { display: flex; gap: 1rem; padding: 0 .5rem; margin: 0 }
+.set img { width: clamp(11rem, 24vw, 17rem); height: auto; flex: none; border-radius: 1.25rem; -webkit-user-drag: none; user-select: none }
+.moving { overflow: hidden; cursor: grab; touch-action: pan-y }
+.moving:active { cursor: grabbing }
+.moving .track { will-change: transform }
+.pause { margin-top: .75rem }
 .ways { display: grid; grid-template-columns: 1fr 1.25fr; gap: 1.25rem; margin-top: 2rem }
 .way { background: var(--card); border-radius: 1.75rem; padding: 2rem; min-width: 0 }
 .way ol { padding-left: 1.25rem; margin: 1rem 0 1.25rem; color: var(--muted) }
@@ -82,14 +88,25 @@ footer a { margin-right: 1.5rem; white-space: nowrap }
       <h2>It stops you when you said you'd stop</h2>
       <p>Set a limit for one app or share it across a group. Make tempting apps wait 10 seconds, turn them gray, or close them on a schedule. Adult sites can close as soon as they open.</p>
     </div>
-    <div class="shots" tabindex="0" role="region" aria-label="Screenshots">
-      <img src="img/1.webp" width="540" height="960" alt="Today page with time used, a daily goal with a streak, and limits">
-      <img src="img/2.webp" width="540" height="960" alt="Stop page saying an app has used its 45 minutes">
-      <img src="img/3.webp" width="540" height="960" alt="Page asking whether to open an app, and for how long">
-      <img src="img/4.webp" width="540" height="960" loading="lazy" alt="Focus page with a session running and two schedules">
-      <img src="img/5.webp" width="540" height="960" loading="lazy" alt="Grayscale page with three apps set to open without colour">
-      <img src="img/6.webp" width="540" height="960" loading="lazy" alt="Limits page with time used by each app">
+    <div class="shots" id="shots" tabindex="0" role="region" aria-label="Screenshots in light and dark mode">
+      <div class="track">
+        <div class="set">
+          <img src="img/1.webp" width="540" height="960" decoding="async" alt="Today page with time used, a daily goal with a streak, and limits">
+          <img src="img/2.webp" width="540" height="960" decoding="async" alt="Stop page saying an app has used its 45 minutes">
+          <img src="img/3.webp" width="540" height="960" decoding="async" alt="Page asking whether to open an app, and for how long">
+          <img src="img/4.webp" width="540" height="960" decoding="async" alt="Focus page with a session running and two schedules">
+          <img src="img/5.webp" width="540" height="960" decoding="async" alt="Grayscale page with three apps set to open without colour">
+          <img src="img/6.webp" width="540" height="960" decoding="async" alt="Limits page with time used by each app">
+          <img src="img/1-dark.webp" width="540" height="960" decoding="async" alt="Today page with time used, a daily goal with a streak, and limits, in dark mode">
+          <img src="img/2-dark.webp" width="540" height="960" decoding="async" alt="Stop page saying an app has used its 45 minutes, in dark mode">
+          <img src="img/3-dark.webp" width="540" height="960" decoding="async" alt="Page asking whether to open an app, and for how long, in dark mode">
+          <img src="img/4-dark.webp" width="540" height="960" decoding="async" alt="Focus page with a session running and two schedules, in dark mode">
+          <img src="img/5-dark.webp" width="540" height="960" decoding="async" alt="Grayscale page with three apps set to open without colour, in dark mode">
+          <img src="img/6-dark.webp" width="540" height="960" decoding="async" alt="Limits page with time used by each app, in dark mode">
+        </div>
+      </div>
     </div>
+    <div class="wrap"><button type="button" class="pause" id="pause" hidden>Pause</button></div>
   </section>
   <section>
     <div class="wrap">
@@ -125,6 +142,54 @@ footer a { margin-right: 1.5rem; white-space: nowrap }
   <div class="wrap"><a href="https://github.com/jayant-baid/stillpoint">Source code</a><a href="https://github.com/jayant-baid/stillpoint/issues">Report a problem</a><a href="https://github.com/jayant-baid/stillpoint/blob/main/docs/privacy-policy.md">Privacy</a></div>
 </footer>
 <script>
+// The screenshots drift past for ever: a second copy follows the first, and the jump back to the start
+// lands on an identical picture. Without scripts, or with animations turned off, it's a plain row to scroll.
+{
+  const SPEED = 34 // pixels a second
+  const box = document.getElementById('shots'), track = box.firstElementChild, set = track.firstElementChild
+  const button = document.getElementById('pause'), still = matchMedia('(prefers-reduced-motion: reduce)')
+  let motion, copy, stopped = false, resting = false, drag = null
+  const update = () => motion && (stopped || resting || drag ? motion.pause() : motion.play())
+  const start = () => {
+    const width = set.getBoundingClientRect().width
+    if (!width) return
+    const at = motion ? motion.currentTime / motion.effect.getTiming().duration % 1 : 0
+    motion?.cancel()
+    const duration = width / SPEED * 1000
+    motion = track.animate({ transform: ['translateX(0)', `translateX(${-width}px)`] }, { duration, iterations: Infinity })
+    motion.currentTime = at * duration
+    update()
+  }
+  const setUp = () => {
+    motion?.cancel(); motion = null; copy?.remove(); copy = null
+    box.classList.toggle('moving', !still.matches); button.hidden = still.matches
+    if (still.matches) return
+    box.scrollLeft = 0
+    copy = set.cloneNode(true); copy.setAttribute('aria-hidden', 'true'); copy.querySelectorAll('img').forEach(i => i.alt = '')
+    track.append(copy); start()
+  }
+  new ResizeObserver(() => still.matches || start()).observe(set)
+  still.addEventListener('change', setUp)
+  button.onclick = () => { stopped = !stopped; button.textContent = stopped ? 'Play' : 'Pause'; update() }
+  box.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') { resting = true; update() } })
+  box.addEventListener('pointerleave', () => { resting = false; update() })
+  box.addEventListener('focus', () => { if (box.matches(':focus-visible')) { resting = true; update() } })
+  box.addEventListener('blur', () => { resting = false; update() })
+  box.addEventListener('dragstart', e => e.preventDefault())
+  const move = pixels => {
+    const total = motion.effect.getTiming().duration
+    motion.currentTime = ((motion.currentTime + pixels / SPEED * 1000) % total + total) % total
+  }
+  box.addEventListener('pointerdown', e => { if (motion && e.button === 0) { drag = e.clientX; box.setPointerCapture(e.pointerId); update() } })
+  box.addEventListener('pointermove', e => { if (drag !== null) { move(drag - e.clientX); drag = e.clientX } })
+  for (const end of ['pointerup', 'pointercancel']) box.addEventListener(end, () => { drag = null; update() })
+  box.addEventListener('keydown', e => {
+    const step = { ArrowRight: 200, ArrowLeft: -200 }[e.key]
+    if (step && motion) { move(step); e.preventDefault() }
+  })
+  setUp()
+}
+
 document.getElementById('copy').onclick = async e => {
   try { await navigator.clipboard.writeText(document.getElementById('link').textContent); e.target.textContent = 'Link copied' }
   catch { getSelection().selectAllChildren(document.getElementById('link')); e.target.textContent = 'Selected. Now copy it' }
