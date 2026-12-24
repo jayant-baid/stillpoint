@@ -4,6 +4,8 @@ Daily app limits, shared limits across groups of apps, and grayscale that switch
 apps you choose. For Android, open source, with no accounts, ads or
 tracking.
 
+**[Website and install guide](https://jayant-baid.github.io/stillpoint/)**
+
 <p>
   <img src="docs/today.png" width="160" alt="Today tab with time used, a daily goal with a streak, and daily limits">
   <img src="docs/focus.png" width="160" alt="Focus tab with a session running, apps to block, ask before opening, and schedules">
