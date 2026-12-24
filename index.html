@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stillpoint: app limits and focus for Android</title>
+<meta name="description" content="Daily app limits, focus sessions and per-app grayscale for Android. Free, open source, and with no internet access.">
+<meta property="og:title" content="Stillpoint">
+<meta property="og:description" content="Your phone, on your terms. Free and open source, with no internet access.">
+<meta property="og:image" content="https://jayant-baid.github.io/stillpoint/img/share.png">
+<link rel="icon" href="img/icon.png">
+<style>
+@font-face { font-family: Archivo; src: url(archivo.woff2) format("woff2"); font-weight: 100 900; font-display: swap }
+:root { --blue: #245A96; --deep: #14335E; --track: #3A70AC; --sky: #C9DFF7; --signal: #FFA58A; --page: #EDF2F8; --ink: #152130; --muted: #53616F; --card: #fff; --link: #245A96 }
+@media (prefers-color-scheme: dark) { :root { --blue: #14335E; --track: #28507F; --page: #080F1A; --ink: #E1EAF5; --muted: #94A8C0; --card: #0F1C2E; --link: #7DB1EC } }
+* { box-sizing: border-box; margin: 0 }
+html { scroll-behavior: smooth }
+body { font: 400 1.0625rem/1.6 Archivo, system-ui, sans-serif; color: var(--ink); background: var(--page) }
+.wrap { max-width: 68rem; margin: 0 auto; padding: 0 1.5rem }
+a { color: var(--link) }
+:focus-visible { outline: 3px solid var(--signal); outline-offset: 3px; border-radius: 4px }
+header { background: var(--blue); color: #fff; overflow: hidden }
+header .wrap { display: grid; grid-template-columns: 1.1fr 1fr; align-items: center; gap: 2rem; min-height: 34rem; padding-block: 3.5rem }
+h1 { font-size: clamp(3.25rem, 9vw, 5.75rem); line-height: 1; font-weight: 700; letter-spacing: -.035em }
+.lead { font-size: 1.375rem; line-height: 1.45; color: var(--sky); margin: 1.25rem 0 2rem; max-width: 24em }
+.button { display: inline-block; background: #fff; color: #0F3157; font-weight: 650; text-decoration: none; padding: .9rem 1.6rem; border-radius: 2rem }
+.button:hover { background: var(--sky) }
+header .also { display: inline-block; color: #fff; margin-left: 1.25rem; padding: .9rem 0 }
+.rings { width: 100%; max-width: 27rem; justify-self: end; display: block }
+.rings .fill { stroke-dasharray: 1; animation: fill 1.1s cubic-bezier(.2, 0, 0, 1) }
+@keyframes fill { from { stroke-dashoffset: 1; opacity: 0 } }
+@media (prefers-reduced-motion: reduce) { .rings .fill { animation: none } html { scroll-behavior: auto } }
+section { padding: 4.5rem 0 0 }
+h2 { font-size: 2rem; line-height: 1.2; font-weight: 700; letter-spacing: -.02em; max-width: 22em }
+h3 { font-size: 1.25rem; font-weight: 650 }
+section p { max-width: 40em; margin-top: .75rem; color: var(--muted) }
+.shots { display: flex; gap: 1rem; overflow-x: auto; margin-top: 2rem; padding: 0 max(1.5rem, calc((100% - 68rem) / 2 + 1.5rem)) 1rem; scroll-snap-type: x proximity }
+.shots img { width: 15rem; height: auto; flex: none; border-radius: 1.25rem; scroll-snap-align: center }
+.ways { display: grid; grid-template-columns: 1fr 1.25fr; gap: 1.25rem; margin-top: 2rem }
+.way { background: var(--card); border-radius: 1.75rem; padding: 2rem; min-width: 0 }
+.way ol { padding-left: 1.25rem; margin: 1rem 0 1.25rem; color: var(--muted) }
+.way .button { background: var(--link); color: var(--card) }
+.repo { display: flex; gap: 1.25rem; align-items: center }
+.repo img { width: 8rem; height: 8rem; border-radius: .75rem; background: #fff; padding: .4rem; flex: none }
+code { display: block; font: 400 .8125rem/1.5 ui-monospace, Consolas, monospace; overflow-wrap: anywhere; color: var(--ink) }
+button { font: 650 1rem Archivo, system-ui, sans-serif; color: var(--link); background: none; border: 0; padding: .6rem 0; cursor: pointer }
+footer { margin-top: 5rem; padding: 2rem 0 3rem; border-top: 1px solid color-mix(in srgb, var(--muted) 30%, transparent); color: var(--muted) }
+footer a { margin-right: 1.5rem; white-space: nowrap }
+@media (max-width: 46rem) {
+  header .wrap { grid-template-columns: 1fr; padding-block: 3rem 0; gap: 1rem }
+  .rings { justify-self: center; max-width: 20rem; margin-bottom: -5rem }
+  .ways { grid-template-columns: 1fr }
+  .way { padding: 1.5rem }
+  .repo { flex-direction: column; align-items: flex-start }
+  section { padding-top: 3.5rem }
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <div>
+      <h1>Stillpoint</h1>
+      <p class="lead">Your phone, on your terms. Daily app limits, focus sessions and grayscale for Android, with rules that are hard to undo on impulse.</p>
+      <a class="button" href="https://github.com/jayant-baid/stillpoint/releases/latest">Get the app</a>
+      <a class="also" href="#f-droid">Use F-Droid</a>
+    </div>
+    <svg class="rings" viewBox="0 0 440 440" fill="none" stroke-width="24" stroke-linecap="round" aria-hidden="true">
+      <g stroke="var(--track)"><circle cx="220" cy="220" r="64"/><circle cx="220" cy="220" r="110"/><circle cx="220" cy="220" r="156"/><circle cx="220" cy="220" r="202"/></g>
+      <g transform="rotate(-90 220 220)">
+        <path class="fill" pathLength="1" stroke="var(--signal)" d="M422 220 A202 202 0 1 1 349.8 65.2"/>
+        <path class="fill" pathLength="1" stroke="#F0F7FF" d="M376 220 A156 156 0 1 1 113.5 106"/>
+        <path class="fill" pathLength="1" stroke="#F0F7FF" d="M330 220 A110 110 0 0 1 169 317.4"/>
+      </g>
+      <circle cx="220" cy="220" r="18" fill="#fff"/>
+    </svg>
+  </div>
+</header>
+<main>
+  <section>
+    <div class="wrap">
+      <h2>It stops you when you said you'd stop</h2>
+      <p>Set a limit for one app or share it across a group. Make tempting apps wait 10 seconds, turn them gray, or close them on a schedule. Adult sites can close as soon as they open.</p>
+    </div>
+    <div class="shots" tabindex="0" role="region" aria-label="Screenshots">
+      <img src="img/1.webp" width="540" height="960" alt="Today page with time used, a daily goal with a streak, and limits">
+      <img src="img/2.webp" width="540" height="960" alt="Stop page saying an app has used its 45 minutes">
+      <img src="img/3.webp" width="540" height="960" alt="Page asking whether to open an app, and for how long">
+      <img src="img/4.webp" width="540" height="960" loading="lazy" alt="Focus page with a session running and two schedules">
+      <img src="img/5.webp" width="540" height="960" loading="lazy" alt="Grayscale page with three apps set to open without colour">
+      <img src="img/6.webp" width="540" height="960" loading="lazy" alt="Limits page with time used by each app">
+    </div>
+  </section>
+  <section>
+    <div class="wrap">
+      <h2>It can't tell anyone what you do</h2>
+      <p>Stillpoint has no internet permission, so nothing leaves your phone. There are no ads and no accounts, and anyone can read the code. The <a href="https://github.com/jayant-baid/stillpoint/blob/main/docs/privacy-policy.md">privacy policy</a> is one short page.</p>
+    </div>
+  </section>
+  <section id="install">
+    <div class="wrap">
+      <h2>Install it</h2>
+      <p>For Android 8 and newer. It has been tested on one phone so far, a OnePlus on Android 16, so <a href="https://github.com/jayant-baid/stillpoint/issues">reports from other phones</a> really help.</p>
+      <div class="ways">
+        <div class="way">
+          <h3>Download the file</h3>
+          <ol><li>Get <b>app-release.apk</b> from GitHub.</li><li>Tap it. Android may ask you to allow installing from your browser.</li><li>Open Stillpoint and follow Setup in Settings.</li></ol>
+          <a class="button" href="https://github.com/jayant-baid/stillpoint/releases/latest">Open downloads</a>
+        </div>
+        <div class="way" id="f-droid">
+          <h3>Use the F-Droid app, and get updates</h3>
+          <ol><li>Install <a href="https://f-droid.org">F-Droid</a>.</li><li>Open Settings, then Repositories, and tap +.</li><li>Scan this code or add the link, then search for Stillpoint.</li></ol>
+          <div class="repo">
+            <img src="fdroid/repo/index.png" width="128" height="128" alt="QR code for the repository link">
+            <div><code id="link">https://jayant-baid.github.io/stillpoint/fdroid/repo?fingerprint=AA40E5AFD5EE03D9C37201844521C5EA39D7D109E2719603532AE9F3A47CDC60</code>
+            <button type="button" id="copy">Copy link</button></div>
+          </div>
+          <p>This is the developer's own repository. F-Droid hasn't reviewed it.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+<footer>
+  <div class="wrap"><a href="https://github.com/jayant-baid/stillpoint">Source code</a><a href="https://github.com/jayant-baid/stillpoint/issues">Report a problem</a><a href="https://github.com/jayant-baid/stillpoint/blob/main/docs/privacy-policy.md">Privacy</a></div>
+</footer>
+<script>
+document.getElementById('copy').onclick = async e => {
+  try { await navigator.clipboard.writeText(document.getElementById('link').textContent); e.target.textContent = 'Link copied' }
+  catch { getSelection().selectAllChildren(document.getElementById('link')); e.target.textContent = 'Selected. Now copy it' }
+}
+</script>
+</body>
+</html>
