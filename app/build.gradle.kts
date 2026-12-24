@@ -6,6 +6,10 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+// R8 ends lines the way the computer it runs on does. This keeps a release built on Windows the same as
+// one built on Linux, which F-Droid checks.
+System.setProperty("line.separator", "\n")
+
 // Release signing is optional and personal, so its location comes from the git-ignored
 // local.properties (stillpoint.signing=/path/to/keystore.properties). The key itself lives outside
 // the project so it can never be committed. Without this, release builds are simply unsigned.

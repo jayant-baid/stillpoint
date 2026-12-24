@@ -10,7 +10,7 @@ Make a new release, because F-Droid has to be able to build the exact same file.
 be used: they contain a block of data for Google that F-Droid refuses.
 
 1. Raise `versionCode` and `versionName`, and add `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt`, at most 500 characters.
-2. Commit, merge to `main`, and wait for the checks. They print the checksum of the unsigned file.
+2. Commit, merge to `main`, and wait for the checks. They print the checksum of the unsigned file, which a clean build on Windows matches exactly.
 3. Build the release from a **fresh copy**, never from a folder that was built in before. Reused pieces change the result.
 
    ```bash
