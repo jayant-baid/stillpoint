@@ -34,7 +34,20 @@ before they could update from Play.
 > Blocking adult sites is optional and uses Android's AccessibilityService API, only to read the web
 > address in those four browsers. Addresses are never saved or sent.
 
-Still to make: a 512 x 512 icon, a 1024 x 500 feature graphic, and at least two phone screenshots.
+The pictures are in [`store/`](store/). The screens are Stillpoint's own, with made-up apps and times,
+because Google doesn't allow other companies' logos. Upload them in this order, each with its alt text:
+
+| File | Alt text |
+|---|---|
+| `icon-512.png` | |
+| `feature-graphic-1024x500.png` | Stillpoint. Your phone, on your terms. Rings filling around a still white point. |
+| `screenshot-1-today.png` | Today page with time used, a daily goal with a streak, and limits for apps and a group |
+| `screenshot-2-stop.png` | Stop page saying Videos has used its 45 minutes and opens again at midnight |
+| `screenshot-3-ask.png` | Page asking whether to open Social, with a choice of how long to open it for |
+| `screenshot-4-focus.png` | Focus page with a work session running, apps to block, and two schedules |
+| `screenshot-5-grayscale.png` | Grayscale page with three apps set to open without colour |
+| `screenshot-6-limits.png` | Limits page with two apps that have daily limits and time used by the rest |
+| `screenshot-7-protect.png` | Protect page with adult site blocking, grayscale and the limit lock |
 
 ## App content
 
