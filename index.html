@@ -41,7 +41,6 @@ section p { max-width: 40em; margin-top: .75rem; color: var(--muted) }
 .moving { overflow: hidden; cursor: grab; touch-action: pan-y }
 .moving:active { cursor: grabbing }
 .moving .track { will-change: transform }
-.pause { margin-top: .75rem }
 .ways { display: grid; grid-template-columns: 1fr 1.25fr; gap: 1.25rem; margin-top: 2rem }
 .way { background: var(--card); border-radius: 1.75rem; padding: 2rem; min-width: 0 }
 .way ol { padding-left: 1.25rem; margin: 1rem 0 1.25rem; color: var(--muted) }
@@ -106,7 +105,6 @@ footer a { margin-right: 1.5rem; white-space: nowrap }
         </div>
       </div>
     </div>
-    <div class="wrap"><button type="button" class="pause" id="pause" hidden>Pause</button></div>
   </section>
   <section>
     <div class="wrap">
@@ -147,9 +145,9 @@ footer a { margin-right: 1.5rem; white-space: nowrap }
 {
   const SPEED = 34 // pixels a second
   const box = document.getElementById('shots'), track = box.firstElementChild, set = track.firstElementChild
-  const button = document.getElementById('pause'), still = matchMedia('(prefers-reduced-motion: reduce)')
-  let motion, copy, stopped = false, resting = false, drag = null
-  const update = () => motion && (stopped || resting || drag ? motion.pause() : motion.play())
+  const still = matchMedia('(prefers-reduced-motion: reduce)')
+  let motion, copy, resting = false, drag = null
+  const update = () => motion && (resting || drag !== null ? motion.pause() : motion.play())
   const start = () => {
     const width = set.getBoundingClientRect().width
     if (!width) return
@@ -162,7 +160,7 @@ footer a { margin-right: 1.5rem; white-space: nowrap }
   }
   const setUp = () => {
     motion?.cancel(); motion = null; copy?.remove(); copy = null
-    box.classList.toggle('moving', !still.matches); button.hidden = still.matches
+    box.classList.toggle('moving', !still.matches)
     if (still.matches) return
     box.scrollLeft = 0
     copy = set.cloneNode(true); copy.setAttribute('aria-hidden', 'true'); copy.querySelectorAll('img').forEach(i => i.alt = '')
@@ -170,7 +168,6 @@ footer a { margin-right: 1.5rem; white-space: nowrap }
   }
   new ResizeObserver(() => still.matches || start()).observe(set)
   still.addEventListener('change', setUp)
-  button.onclick = () => { stopped = !stopped; button.textContent = stopped ? 'Play' : 'Pause'; update() }
   box.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') { resting = true; update() } })
   box.addEventListener('pointerleave', () => { resting = false; update() })
   box.addEventListener('focus', () => { if (box.matches(':focus-visible')) { resting = true; update() } })
