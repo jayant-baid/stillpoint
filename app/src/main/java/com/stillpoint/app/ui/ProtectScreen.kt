@@ -32,7 +32,6 @@ import com.stillpoint.app.service.PrivateDnsCleanup
 import com.stillpoint.app.service.SiteBlockService
 import com.stillpoint.app.service.canWriteSettings
 import com.stillpoint.app.service.hasSiteAccess
-import com.stillpoint.app.service.setSiteAccess
 import kotlinx.coroutines.delay
 import java.time.Instant
 import java.time.ZoneId
@@ -73,7 +72,7 @@ fun ProtectScreen(
         }
     }
     val canSwitchAccess = canWriteSettings(context)
-    val onDemand = config.siteAccessOnDemand && canSwitchAccess
+    val onDemand = config.adultBlockReady && canSwitchAccess
     val resetLabel = formatResetTime(config.resetMinute)
 
     LazyColumn(Modifier.fillMaxSize()) {
@@ -127,24 +126,8 @@ fun ProtectScreen(
                 )
             }
         }
-        if (config.adultBlockReady && canSwitchAccess) {
-            item {
-                SwitchCard(
-                    title = "Work with banking apps",
-                    body = if (onDemand) {
-                        "On. Accessibility access is on only while a browser is open, so banking apps don't see it."
-                    } else {
-                        "Some banking apps don't open beside accessibility access. This keeps it off unless a browser is open."
-                    },
-                    checked = onDemand,
-                    onToggle = {
-                        Store.updateConfig { it.copy(siteAccessOnDemand = !onDemand) }
-                        // Stillpoint itself is in front now, and it isn't a browser.
-                        setSiteAccess(context, on = onDemand)
-                    },
-                )
-            }
-        } else if (config.blockAdultSites && siteAccess) {
+        // With the permission from a computer, access is off outside browsers anyway.
+        if (config.blockAdultSites && siteAccess && !onDemand) {
             item {
                 LinkCard(
                     title = "Banking app won't open?",
@@ -203,6 +186,7 @@ fun ProtectScreen(
         )
         // Nothing is switched on until this is agreed to, so saying no leaves everything as it was.
         Ask.SiteAccess -> SiteAccessDialog(
+            onlyInBrowsers = canSwitchAccess,
             onAgree = {
                 Store.updateConfig { it.copy(blockAdultSites = true) }
                 close()
@@ -265,7 +249,7 @@ private fun AdultOnDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
  * the app, saying what is read and why, with a clear way to say no.
  */
 @Composable
-private fun SiteAccessDialog(onAgree: () -> Unit, onDismiss: () -> Unit) {
+private fun SiteAccessDialog(onlyInBrowsers: Boolean, onAgree: () -> Unit, onDismiss: () -> Unit) {
     Popup(onDismiss) {
         Text("Let Stillpoint read web addresses?", style = MaterialTheme.typography.titleMedium)
         Column(
@@ -279,7 +263,13 @@ private fun SiteAccessDialog(onAgree: () -> Unit, onDismiss: () -> Unit) {
             Muted("What it reads: the web address in the address bar of Chrome, Edge, Brave and JioSphere, while one of them is open.")
             Muted("What it does: checks the address against a list on your phone. If it's an adult site or search, Stillpoint leaves the page and shows a stop page.")
             Muted("Web addresses are never saved, and never leave your phone. Stillpoint doesn't read the page, what you type, or any other app.")
-            Muted("If you agree, Android's settings open. Find Stillpoint there and turn it on. You can turn it off there at any time.")
+            Muted(
+                "If you agree, Android's settings open. Find Stillpoint there and turn it on. " + if (onlyInBrowsers) {
+                    "After that, Stillpoint keeps it on only while a browser is open, so banking apps work. To stop it for good, switch off Block adult sites."
+                } else {
+                    "You can turn it off there at any time."
+                },
+            )
         }
         InkButton("Agree", onAgree)
         Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.Center) {

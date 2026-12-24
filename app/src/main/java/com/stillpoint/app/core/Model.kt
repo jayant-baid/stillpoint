@@ -29,8 +29,6 @@ data class Config(
     val blockAdultSites: Boolean = false,
     /** Whether the block has worked since it was switched on. From then on, losing access closes browsers. */
     val adultBlockReady: Boolean = false,
-    /** Whether accessibility access is on only while a browser is open, so banking apps never meet it. */
-    val siteAccessOnDemand: Boolean = false,
     /** When the adult site block switches itself off, in epoch milliseconds. 0 while none is asked for. */
     val adultOffAt: Long = 0L,
     /** Apps that don't open during a focus session. */

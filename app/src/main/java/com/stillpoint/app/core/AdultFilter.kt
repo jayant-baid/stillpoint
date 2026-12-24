@@ -129,15 +129,25 @@ fun Config.withAdultOffDue(now: Long): Config =
 fun Config.withAdultBlockReady(): Config =
     if (blockAdultSites && !adultBlockReady) copy(adultBlockReady = true) else this
 
-fun Config.withoutAdultBlock(): Config =
-    copy(blockAdultSites = false, adultOffAt = 0L, adultBlockReady = false, siteAccessOnDemand = false)
+fun Config.withoutAdultBlock(): Config = copy(blockAdultSites = false, adultOffAt = 0L, adultBlockReady = false)
 
 /**
- * Whether accessibility access should be on while [pkg] is in front, or null to leave it as it is. Only
- * once the person has switched it on themselves, and then asked for this.
+ * Where access is switched on by hand. Undoing that in front of the person would look broken. It also
+ * shows the fingerprint check of some payment apps, which is why it matters where they came from.
  */
-fun Config.wantsSiteAccess(pkg: String?): Boolean? =
-    if (blockAdultSites && adultBlockReady && siteAccessOnDemand) pkg in AdultFilter.readableBrowsers else null
+private const val ANDROID_SETTINGS = "com.android.settings"
+
+/**
+ * Whether accessibility access should be on while [pkg] is in front, or null to leave it as it is. It's
+ * needed only in browsers, and some banking apps close themselves beside it. Starts only once the
+ * person has switched it on themselves, for which Stillpoint sends them to Android's settings:
+ * [fromStillpoint] is whether they have just come from there.
+ */
+fun Config.wantsSiteAccess(pkg: String?, fromStillpoint: Boolean = false): Boolean? = when {
+    !blockAdultSites || !adultBlockReady -> null
+    pkg == ANDROID_SETTINGS && fromStillpoint -> null
+    else -> pkg in AdultFilter.readableBrowsers
+}
 
 /**
  * Why a [browser] stays closed while adult sites are blocked, or null if it can open. [canCheck] is

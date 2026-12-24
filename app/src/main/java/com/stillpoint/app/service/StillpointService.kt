@@ -57,6 +57,7 @@ class StillpointService : Service() {
     private var startingSince = 0L
 
     private var foreground: String? = null
+    private var previous: String? = null
     private var lastEventQuery = 0L
     private var lastAccrual = 0L
     private var lastSave = 0L
@@ -219,7 +220,10 @@ class StillpointService : Service() {
             newest = event.packageName
         }
         if (newest == null) return
-        if (newest != foreground) accrue()
+        if (newest != foreground) {
+            accrue()
+            previous = foreground
+        }
         foreground = newest
     }
 
@@ -255,7 +259,7 @@ class StillpointService : Service() {
             Store.opensToday(),
         )
         grayscale.set(decision.grayscale)
-        config.wantsSiteAccess(pkg)?.let {
+        config.wantsSiteAccess(pkg, fromStillpoint = previous == packageName)?.let {
             setSiteAccess(this, it)
             if (!it) startingSince = 0L
         }

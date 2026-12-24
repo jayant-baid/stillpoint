@@ -92,7 +92,7 @@ This app asks for trust, so here is exactly what it does with it.
 | `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE`, `RECEIVE_BOOT_COMPLETED` | Keep counting running, including after a restart | The restart receiver does nothing except start the counting service |
 | Accessibility (optional) | Closes adult sites | Limited to four browsers in [`site_block_service.xml`](app/src/main/res/xml/site_block_service.xml), and to their address bar in [`SiteBlockService`](app/src/main/java/com/stillpoint/app/service/SiteBlockService.kt) |
 | Do Not Disturb access, `ACCESS_NOTIFICATION_POLICY` (optional, Android 15 and newer) | Turns the screen gray | Used only for one mode that takes the colour away and lets every notification through, in [`GrayscaleMode`](app/src/main/java/com/stillpoint/app/service/GrayscaleMode.kt) |
-| `WRITE_SECURE_SETTINGS` (optional, for older phones) | Switches Android's colour filter | Powerful in general, but the code writes only the colour filter settings, in [`ColourFilter`](app/src/main/java/com/stillpoint/app/service/ColourFilter.kt), switches Stillpoint's own accessibility access if you turn on Work with banking apps, in [`SiteBlockService`](app/src/main/java/com/stillpoint/app/service/SiteBlockService.kt), and, once after updating from a version before 0.12, puts your own Private DNS setting back, in [`PrivateDnsCleanup`](app/src/main/java/com/stillpoint/app/service/PrivateDnsCleanup.kt) |
+| `WRITE_SECURE_SETTINGS` (optional, for older phones) | Switches Android's colour filter | Powerful in general, but the code writes only the colour filter settings, in [`ColourFilter`](app/src/main/java/com/stillpoint/app/service/ColourFilter.kt), keeps Stillpoint's own accessibility access on only while a browser is open, once you've turned on Block adult sites, in [`SiteBlockService`](app/src/main/java/com/stillpoint/app/service/SiteBlockService.kt), and, once after updating from a version before 0.12, puts your own Private DNS setting back, in [`PrivateDnsCleanup`](app/src/main/java/com/stillpoint/app/service/PrivateDnsCleanup.kt) |
 | Seeing other apps, `<queries>` | Lists the apps you can open so you can pick them, and finds browsers | Only apps you can open, home screens, browsers, the phone app and Android Auto. The rest are hidden from Stillpoint, and Today counts their time together as "Other apps" |
 
 The [privacy policy](docs/privacy-policy.md) says the same in plain words.
@@ -126,8 +126,7 @@ adb shell pm revoke com.stillpoint.app android.permission.WRITE_SECURE_SETTINGS
   while it's on. If accessibility access is turned off, every browser stays closed until it's back on.
 - Some banking apps, such as iMobile, don't open while any app has accessibility access. **Protect >
   Banking app won't open?** turns it off while you bank. If you gave Stillpoint the `WRITE_SECURE_SETTINGS`
-  permission from a computer, **Work with banking apps** does this by itself: access is on only while a
-  browser is open.
+  permission from a computer, this happens by itself: access is on only while a browser is open.
 - Before 0.13 this needed Device Owner. Updating puts back everything that changed, including your own
   Private DNS setting, and Stillpoint stops being Device Owner.
 - Streaks need Stillpoint running each day. A day with no record ends one.
