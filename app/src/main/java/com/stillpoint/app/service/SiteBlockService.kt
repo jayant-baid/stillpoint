@@ -13,6 +13,7 @@ import android.provider.Settings
 import android.util.Log
 import android.view.accessibility.AccessibilityEvent
 import com.stillpoint.app.core.AdultFilter
+import com.stillpoint.app.core.withAdultBlockReady
 import com.stillpoint.app.data.Store
 
 /** Whether the person has switched Stillpoint on in Android's accessibility settings. */
@@ -22,6 +23,30 @@ fun hasSiteAccess(context: Context): Boolean {
         .orEmpty()
         .split(':')
         .any { ComponentName.unflattenFromString(it) == wanted }
+}
+
+/**
+ * Switches Stillpoint's accessibility access, and nobody else's, the way Android's settings do. Needs
+ * the permission only a computer can give. The person has to have switched it on themselves first.
+ */
+fun setSiteAccess(context: Context, on: Boolean) {
+    if (!canWriteSettings(context) || hasSiteAccess(context) == on) return
+    val own = ComponentName(context, SiteBlockService::class.java)
+    val others = Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
+        .orEmpty()
+        .split(':')
+        .filter { it.isNotEmpty() && ComponentName.unflattenFromString(it) != own }
+    val services = if (on) others + own.flattenToString() else others
+    try {
+        Settings.Secure.putString(
+            context.contentResolver,
+            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
+            services.joinToString(":"),
+        )
+        if (on) Settings.Secure.putInt(context.contentResolver, Settings.Secure.ACCESSIBILITY_ENABLED, 1)
+    } catch (e: SecurityException) {
+        Log.w("SiteBlockService", "Could not switch accessibility access", e)
+    }
 }
 
 /**
@@ -35,7 +60,25 @@ class SiteBlockService : AccessibilityService() {
 
     override fun onServiceConnected() {
         Store.init(this)
+        Store.updateConfig { it.withAdultBlockReady() }
+        running = this
         StillpointService.start(this)
+        lookAround(LOOKS)
+    }
+
+    /** The page that was open already sends no event, so it's looked at a few times while it loads. */
+    private fun lookAround(times: Int) {
+        if (times == 0 || running != this) return
+        val pkg = rootInActiveWindow?.packageName?.toString()
+        if (!closing && Store.config.value.blockAdultSites && pkg in AdultFilter.readableBrowsers && isOnAdultSite(pkg!!)) {
+            close(pkg)
+        }
+        handler.postDelayed({ lookAround(times - 1) }, LOOK_MS)
+    }
+
+    override fun onUnbind(intent: Intent?): Boolean {
+        running = null
+        return super.onUnbind(intent)
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
@@ -87,12 +130,27 @@ class SiteBlockService : AccessibilityService() {
         }
     }
 
-    private companion object {
-        const val TAG = "SiteBlockService"
-        const val BACK_MS = 400L
-        const val SAFE_PAGE = "https://www.google.com"
+    companion object {
+        private var running: SiteBlockService? = null
+
+        /** Whether Android has really started it, which takes a moment after access is switched on. */
+        val isRunning: Boolean get() = running != null
+
+        /**
+         * Gives the access up, exactly as switching it off in Android's settings does. Some banking apps
+         * don't open beside it. Only the person can switch it on again.
+         */
+        fun turnOff() {
+            running?.disableSelf()
+        }
+
+        private const val TAG = "SiteBlockService"
+        private const val BACK_MS = 400L
+        private const val LOOKS = 12
+        private const val LOOK_MS = 250L
+        private const val SAFE_PAGE = "https://www.google.com"
 
         /** What browsers call their address bar. The first is Chromium's, the second JioSphere's own. */
-        val ADDRESS_BARS = listOf("url_bar", "jio_display_url")
+        private val ADDRESS_BARS = listOf("url_bar", "jio_display_url")
     }
 }

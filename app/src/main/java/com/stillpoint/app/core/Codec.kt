@@ -23,6 +23,8 @@ object Codec {
         put("resetMinute", config.resetMinute)
         put("blockAdultSites", config.blockAdultSites)
         put("adultOffAt", config.adultOffAt)
+        put("adultBlockReady", config.adultBlockReady)
+        put("siteAccessOnDemand", config.siteAccessOnDemand)
         put("focusApps", JSONArray(config.focusApps.toList()))
         put("focusUntil", config.focusUntil)
         put("focusStrict", config.focusStrict)
@@ -70,6 +72,8 @@ object Codec {
             resetMinute = json.optInt("resetMinute", 0),
             blockAdultSites = json.optBoolean("blockAdultSites", false),
             adultOffAt = json.optLong("adultOffAt", 0L),
+            adultBlockReady = json.optBoolean("adultBlockReady", false),
+            siteAccessOnDemand = json.optBoolean("siteAccessOnDemand", false),
             focusApps = json.optJSONArray("focusApps")?.toStringSet().orEmpty(),
             focusUntil = json.optLong("focusUntil", 0L),
             focusStrict = json.optBoolean("focusStrict", false),

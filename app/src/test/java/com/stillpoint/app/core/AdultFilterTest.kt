@@ -2,6 +2,7 @@ package com.stillpoint.app.core
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -64,6 +65,38 @@ class AdultFilterTest {
         assertEquals(1_000L + 48 * 60 * 60 * 1_000L, asked.adultOffAt)
         assertEquals(asked, Codec.decodeConfig(Codec.encodeConfig(asked)))
         assertTrue(asked.withAdultOffDue(asked.adultOffAt - 1).blockAdultSites)
+        assertEquals(Config(), asked.withAdultOffDue(asked.adultOffAt))
+    }
+
+    @Test
+    fun `browsers close whenever sites can't be checked`() {
+        val on = Config(blockAdultSites = true, adultBlockReady = true)
+        assertNull(on.browserBlock("com.brave.browser", canCheck = true))
+        assertEquals(BlockReason.SiteAccessOff, on.browserBlock("com.brave.browser", canCheck = false))
+        assertEquals(BlockReason.UnreadableBrowser, on.browserBlock("org.mozilla.firefox", canCheck = true))
+        assertEquals(on, Codec.decodeConfig(Codec.encodeConfig(on)))
+    }
+
+    @Test
+    fun `access follows browsers only when asked to, and only after it was switched on by hand`() {
+        val asked = Config(blockAdultSites = true, adultBlockReady = true, siteAccessOnDemand = true)
+        assertEquals(true, asked.wantsSiteAccess("com.brave.browser"))
+        assertEquals(false, asked.wantsSiteAccess("com.csam.icici.bank.imobile"))
+        assertEquals(false, asked.wantsSiteAccess(null))
+        assertNull(asked.copy(siteAccessOnDemand = false).wantsSiteAccess("com.brave.browser"))
+        assertNull(asked.copy(adultBlockReady = false).wantsSiteAccess("com.brave.browser"))
+        assertNull(asked.withoutAdultBlock().wantsSiteAccess("com.brave.browser"))
+        assertEquals(asked, Codec.decodeConfig(Codec.encodeConfig(asked)))
+    }
+
+    @Test
+    fun `nothing closes before the block has ever worked, or once it's off`() {
+        val waiting = Config(blockAdultSites = true)
+        assertNull(waiting.browserBlock("com.brave.browser", canCheck = false))
+        assertEquals(waiting.copy(adultBlockReady = true), waiting.withAdultBlockReady())
+        assertEquals(Config(), Config().withAdultBlockReady())
+        assertNull(Config().browserBlock("org.mozilla.firefox", canCheck = false))
+        val asked = waiting.withAdultBlockReady().withAdultOffRequested(now = 1_000L)
         assertEquals(Config(), asked.withAdultOffDue(asked.adultOffAt))
     }
 

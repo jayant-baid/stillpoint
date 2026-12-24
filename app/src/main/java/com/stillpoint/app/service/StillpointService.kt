@@ -27,11 +27,12 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.stillpoint.app.MainActivity
 import com.stillpoint.app.R
-import com.stillpoint.app.core.AdultFilter
 import com.stillpoint.app.core.BlockReason
 import com.stillpoint.app.core.FocusEngine
 import com.stillpoint.app.core.LimitEngine
+import com.stillpoint.app.core.browserBlock
 import com.stillpoint.app.core.formatResetTime
+import com.stillpoint.app.core.wantsSiteAccess
 import com.stillpoint.app.data.Apps
 import com.stillpoint.app.data.Store
 import kotlinx.coroutines.CoroutineScope
@@ -51,8 +52,9 @@ class StillpointService : Service() {
     private lateinit var grayscale: GrayscaleController
     private val overlay by lazy { StopOverlay(this) }
     private var exempt: Set<String> = emptySet()
-    /** Browsers that stay closed while adult sites are blocked, because their address bar can't be read. */
-    private var unreadable: Set<String> = emptySet()
+    private var browsers: Set<String> = emptySet()
+    /** Since when the site checker has been asked for without having started, or 0. */
+    private var startingSince = 0L
 
     private var foreground: String? = null
     private var lastEventQuery = 0L
@@ -91,7 +93,7 @@ class StillpointService : Service() {
                 apply()
             } else {
                 exempt = Apps.exemptPackages(this@StillpointService)
-                unreadable = Browsers.installed(this@StillpointService) - AdultFilter.readableBrowsers
+                browsers = Browsers.installed(this@StillpointService)
                 lastAccrual = SystemClock.elapsedRealtime()
                 startTicking()
             }
@@ -105,7 +107,7 @@ class StillpointService : Service() {
         Store.init(this)
         grayscale = GrayscaleController(this)
         exempt = Apps.exemptPackages(this)
-        unreadable = Browsers.installed(this) - AdultFilter.readableBrowsers
+        browsers = Browsers.installed(this)
         OldDeviceOwner.release(this)
         PrivateDnsCleanup.run(this)
         SystemUsage.expire()
@@ -236,6 +238,7 @@ class StillpointService : Service() {
             BlockGate.closedSite.value = null
             BlockGate.current.value = null
             grayscale.set(false)
+            if (Store.config.value.wantsSiteAccess(null) != null) setSiteAccess(this, false)
             return
         }
         val pkg = foreground
@@ -252,6 +255,10 @@ class StillpointService : Service() {
             Store.opensToday(),
         )
         grayscale.set(decision.grayscale)
+        config.wantsSiteAccess(pkg)?.let {
+            setSiteAccess(this, it)
+            if (!it) startingSince = 0L
+        }
         val site = BlockGate.closedSite.value
         // Going back from a browser's only page closes the browser. The stop page stays even so.
         if (site != null && site.pkg != pkg && !BlockGate.screenShowing && !overlay.isShowing &&
@@ -261,9 +268,7 @@ class StillpointService : Service() {
         }
         val block = decision.block
             ?: BlockReason.AdultSite.takeIf { BlockGate.closedSite.value != null }
-            ?: BlockReason.UnreadableBrowser.takeIf {
-                config.blockAdultSites && pkg in unreadable && pkg !in exempt && hasSiteAccess(this)
-            }
+            ?: pkg?.takeIf { it in browsers && it !in exempt }?.let { config.browserBlock(it, canCheckSites()) }
         if (block != null && pkg != null && Settings.canDrawOverlays(this)) {
             // The same stop page keeps its start, so its countdown isn't set back every second.
             val shown = BlockGate.current.value?.takeIf { it.pkg == pkg && it.reason == block }
@@ -278,6 +283,18 @@ class StillpointService : Service() {
         } else {
             BlockGate.current.value = null
         }
+    }
+
+    /** Whether sites are being checked, allowing Android a moment to start the service that does it. */
+    private fun canCheckSites(): Boolean {
+        val access = hasSiteAccess(this)
+        if (!access || SiteBlockService.isRunning) {
+            startingSince = 0L
+            return access
+        }
+        val now = SystemClock.elapsedRealtime()
+        if (startingSince == 0L) startingSince = now
+        return now - startingSince < ACCESS_START_MS
     }
 
     /**
@@ -321,6 +338,7 @@ class StillpointService : Service() {
         // Long enough to find an app that was opened hours ago and has been in front ever since.
         private const val STARTUP_LOOKBACK_MS = 12 * 60 * 60 * 1_000L
         private const val QUERY_OVERLAP_MS = 2_000L
+        private const val ACCESS_START_MS = 4_000L
         private const val SITE_SETTLE_MS = 2_000L
         private const val SCREEN_RETRY_MS = 2_000L
         // A tick can run late, but a long gap means the device was asleep rather than in use.

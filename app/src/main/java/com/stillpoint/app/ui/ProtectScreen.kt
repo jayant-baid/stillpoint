@@ -26,9 +26,13 @@ import com.stillpoint.app.core.LimitEngine
 import com.stillpoint.app.core.formatResetTime
 import com.stillpoint.app.core.withAdultOffCancelled
 import com.stillpoint.app.core.withAdultOffRequested
+import com.stillpoint.app.core.withoutAdultBlock
 import com.stillpoint.app.data.Store
 import com.stillpoint.app.service.PrivateDnsCleanup
+import com.stillpoint.app.service.SiteBlockService
+import com.stillpoint.app.service.canWriteSettings
 import com.stillpoint.app.service.hasSiteAccess
+import com.stillpoint.app.service.setSiteAccess
 import kotlinx.coroutines.delay
 import java.time.Instant
 import java.time.ZoneId
@@ -42,7 +46,7 @@ private val WhenFormat = DateTimeFormatter.ofPattern("EEE d MMM, h:mm a", Locale
 private fun formatWhen(epochMs: Long): String =
     Instant.ofEpochMilli(epochMs).atZone(ZoneId.systemDefault()).format(WhenFormat)
 
-private enum class Ask { AdultOn, SiteAccess, AdultOff, LockOff }
+private enum class Ask { AdultOn, SiteAccess, AdultOff, Banking, LockOff }
 
 @Composable
 fun ProtectScreen(
@@ -68,6 +72,8 @@ fun ProtectScreen(
             delay(1_500)
         }
     }
+    val canSwitchAccess = canWriteSettings(context)
+    val onDemand = config.siteAccessOnDemand && canSwitchAccess
     val resetLabel = formatResetTime(config.resetMinute)
 
     LazyColumn(Modifier.fillMaxSize()) {
@@ -87,8 +93,9 @@ fun ProtectScreen(
                 body = when {
                     config.blockAdultSites && config.adultOffAt != 0L ->
                         "Switching off on ${formatWhen(config.adultOffAt)}, as you asked. Tap to keep it on."
-                    config.blockAdultSites && siteAccess ->
+                    config.blockAdultSites && (siteAccess || onDemand) ->
                         "On. Adult sites and searches close in your browsers. Switching this off takes $OFF_DELAY_HOURS hours."
+                    config.adultBlockReady -> "Your browsers stay closed until accessibility access is back on."
                     config.blockAdultSites -> "Not blocking yet. Finish the step below."
                     else -> "Closes adult sites and searches as soon as they open in your browsers."
                 },
@@ -97,18 +104,52 @@ fun ProtectScreen(
                     when {
                         // Keeping the block is always free and instant.
                         config.adultOffAt != 0L -> Store.updateConfig { it.withAdultOffCancelled() }
+                        // It never started, so there's nothing to wait for.
+                        config.blockAdultSites && !config.adultBlockReady && !siteAccess ->
+                            Store.updateConfig { it.withoutAdultBlock() }
                         config.blockAdultSites -> ask = Ask.AdultOff
                         else -> ask = Ask.AdultOn
                     }
                 },
             )
         }
-        if (config.blockAdultSites && !siteAccess) {
+        if (config.blockAdultSites && !siteAccess && !onDemand) {
             item {
                 LinkCard(
                     title = "Turn on accessibility access",
-                    body = "Nothing is blocked without it. In Android's settings, find Stillpoint under downloaded or installed apps and turn it on.",
-                    onClick = { ask = Ask.SiteAccess },
+                    body = if (config.adultBlockReady) {
+                        "Do this once you've finished banking. In Android's settings, find Stillpoint and turn it on."
+                    } else {
+                        "Nothing is blocked without it. In Android's settings, find Stillpoint under downloaded or installed apps and turn it on."
+                    },
+                    // Agreed to already if it was on before.
+                    onClick = { if (config.adultBlockReady) openSiteAccess() else ask = Ask.SiteAccess },
+                )
+            }
+        }
+        if (config.adultBlockReady && canSwitchAccess) {
+            item {
+                SwitchCard(
+                    title = "Work with banking apps",
+                    body = if (onDemand) {
+                        "On. Accessibility access is on only while a browser is open, so banking apps don't see it."
+                    } else {
+                        "Some banking apps don't open beside accessibility access. This keeps it off unless a browser is open."
+                    },
+                    checked = onDemand,
+                    onToggle = {
+                        Store.updateConfig { it.copy(siteAccessOnDemand = !onDemand) }
+                        // Stillpoint itself is in front now, and it isn't a browser.
+                        setSiteAccess(context, on = onDemand)
+                    },
+                )
+            }
+        } else if (config.blockAdultSites && siteAccess) {
+            item {
+                LinkCard(
+                    title = "Banking app won't open?",
+                    body = "Some, such as iMobile, don't open beside accessibility access. Turn it off while you bank.",
+                    onClick = { ask = Ask.Banking },
                 )
             }
         }
@@ -152,7 +193,7 @@ fun ProtectScreen(
         Ask.AdultOn -> AdultOnDialog(
             onConfirm = {
                 if (siteAccess) {
-                    Store.updateConfig { it.copy(blockAdultSites = true) }
+                    Store.updateConfig { it.copy(blockAdultSites = true, adultBlockReady = true) }
                     close()
                 } else {
                     ask = Ask.SiteAccess
@@ -166,6 +207,13 @@ fun ProtectScreen(
                 Store.updateConfig { it.copy(blockAdultSites = true) }
                 close()
                 openSiteAccess()
+            },
+            onDismiss = close,
+        )
+        Ask.Banking -> BankingDialog(
+            onConfirm = {
+                SiteBlockService.turnOff()
+                close()
             },
             onDismiss = close,
         )
@@ -236,6 +284,25 @@ private fun SiteAccessDialog(onAgree: () -> Unit, onDismiss: () -> Unit) {
         InkButton("Agree", onAgree)
         Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.Center) {
             TextAction("Not now", onDismiss)
+        }
+    }
+}
+
+/** Really gives the access up, so there's nothing for a banking app to find. Browsers close meanwhile. */
+@Composable
+private fun BankingDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    Popup(onDismiss) {
+        Text("Turn off access while you bank?", style = MaterialTheme.typography.titleMedium)
+        Column(
+            Modifier.padding(top = 12.dp, bottom = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text("All your browsers stay closed until you turn it back on.", style = MaterialTheme.typography.bodyLarge)
+            Muted("Limits, focus and grayscale keep working. When you've finished, come back here to turn access on again in Android's settings.")
+        }
+        InkButton("Turn off access", onConfirm)
+        Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.Center) {
+            TextAction("Cancel", onDismiss)
         }
     }
 }

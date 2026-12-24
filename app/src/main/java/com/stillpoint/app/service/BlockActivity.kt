@@ -100,6 +100,10 @@ internal fun StopPage(info: BlockGate.Info, onLeave: () -> Unit, onOpen: (minute
                 "That page is closed",
                 "The urge will pass, even if it doesn't feel like it yet. Put the phone down for a few minutes.",
             )
+            BlockReason.SiteAccessOff -> Message(
+                "${info.appLabel} is waiting",
+                "Stillpoint's accessibility access is off, so it can't check sites. Turn it back on in Protect to use your browsers.",
+            )
             BlockReason.UnreadableBrowser -> Message(
                 "${info.appLabel} stays closed",
                 "Stillpoint can't check sites in this browser, so it doesn't open while adult sites are blocked.",

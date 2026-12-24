@@ -15,8 +15,9 @@ This app holds powerful permissions, so these aren't up for negotiation in a pul
 2. **Accessibility only for adult sites.** `SiteBlockService` hears from the listed browsers only, reads
    only their address bar, and stays optional. Nothing else may depend on it: banking and UPI apps treat
    that permission as a fraud risk, and Paytm refused to run alongside it.
-3. **`WRITE_SECURE_SETTINGS` is used only for the colour filter,** and once to undo the Private DNS
-   change that versions before 0.12 made.
+3. **`WRITE_SECURE_SETTINGS` is used only for the colour filter,** once to undo the Private DNS change that
+   versions before 0.12 made, and to switch Stillpoint's own accessibility access on and off if the
+   person asked for that. It never touches another app's access, and never gives the first consent.
 4. **Do Not Disturb access only takes the colour away.** `GrayscaleMode` must never silence a
    notification.
 5. **No Device Owner.** `OldDeviceOwner` is only there to step down on phones where a version before

@@ -120,7 +120,33 @@ fun Config.withAdultOffCancelled(): Config = if (adultOffAt == 0L) this else cop
 /** Switches the block off once its time has come, or returns the same config. */
 fun Config.withAdultOffDue(now: Long): Config =
     if (blockAdultSites && adultOffAt != 0L && now >= adultOffAt) {
-        copy(blockAdultSites = false, adultOffAt = 0L)
+        withoutAdultBlock()
     } else {
         this
     }
+
+/** Remembers that the block works, now that sites can be checked. */
+fun Config.withAdultBlockReady(): Config =
+    if (blockAdultSites && !adultBlockReady) copy(adultBlockReady = true) else this
+
+fun Config.withoutAdultBlock(): Config =
+    copy(blockAdultSites = false, adultOffAt = 0L, adultBlockReady = false, siteAccessOnDemand = false)
+
+/**
+ * Whether accessibility access should be on while [pkg] is in front, or null to leave it as it is. Only
+ * once the person has switched it on themselves, and then asked for this.
+ */
+fun Config.wantsSiteAccess(pkg: String?): Boolean? =
+    if (blockAdultSites && adultBlockReady && siteAccessOnDemand) pkg in AdultFilter.readableBrowsers else null
+
+/**
+ * Why a [browser] stays closed while adult sites are blocked, or null if it can open. [canCheck] is
+ * whether Stillpoint has accessibility access. Without it every browser closes, so switching the
+ * access off, for a banking app or otherwise, is never a way around the block.
+ */
+fun Config.browserBlock(browser: String, canCheck: Boolean): BlockReason? = when {
+    !blockAdultSites || !adultBlockReady -> null
+    !canCheck -> BlockReason.SiteAccessOff
+    browser !in AdultFilter.readableBrowsers -> BlockReason.UnreadableBrowser
+    else -> null
+}
