@@ -12,13 +12,13 @@ Thanks for helping. You don't need to write code to contribute. These are all us
 This app holds powerful permissions, so these aren't up for negotiation in a pull request:
 
 1. **No internet, and no VPN.** Stillpoint never connects to anything, and never changes DNS.
-   Adult sites are blocked by the browser's own policies.
-2. **No accessibility service, and no reading screen content.** Banking and UPI apps treat that
-   permission as a fraud risk, and Paytm refused to run alongside it.
+2. **Accessibility only for adult sites.** `SiteBlockService` hears from the listed browsers only, reads
+   only their address bar, and stays optional. Nothing else may depend on it: banking and UPI apps treat
+   that permission as a fraud risk, and Paytm refused to run alongside it.
 3. **`WRITE_SECURE_SETTINGS` is used only for the colour filter,** and once to undo the Private DNS
    change that versions before 0.12 made.
-4. **Device Owner powers stay narrow.** Only the locks in `DeviceOwner` that protect the adult site
-   block, all taken back when it's switched off, and a way to step down from inside the app.
+4. **No Device Owner.** `OldDeviceOwner` is only there to step down on phones where a version before
+   0.13 was set up as one.
 5. **Nothing new is exported** without a clear reason explained in the pull request.
 6. **No hiding from other apps' security checks.** If a payment app objects to Stillpoint, the fix
    is to need less access, never to disguise it.

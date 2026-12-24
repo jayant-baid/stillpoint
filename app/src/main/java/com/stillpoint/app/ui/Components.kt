@@ -34,6 +34,10 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -44,6 +48,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -58,6 +63,7 @@ const val MIN_LIMIT = 5
 const val MAX_LIMIT = 240
 private const val LIMIT_STEP = 5
 private const val WARNING_FRACTION = 0.8f
+private const val MIN_TEXT_SCALE = 0.4f
 private val Presets = listOf(15, 30, 60, 120)
 
 /** Where text starts on a page. */
@@ -67,6 +73,21 @@ val PageGutter = 20.dp
 val PageMargin = 12.dp
 
 private val GrayIcon = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
+
+/** One line that shrinks until it fits, so a large font size never breaks a number in two. */
+@Composable
+fun FittingText(text: String, style: TextStyle, color: Color, modifier: Modifier = Modifier) {
+    var scale by remember(text, style) { mutableFloatStateOf(1f) }
+    Text(
+        text,
+        modifier = modifier,
+        style = style.copy(fontSize = style.fontSize * scale),
+        color = color,
+        maxLines = 1,
+        softWrap = false,
+        onTextLayout = { if (it.didOverflowWidth && scale > MIN_TEXT_SCALE) scale *= 0.92f },
+    )
+}
 
 @Composable
 fun Muted(text: String, modifier: Modifier = Modifier) {
@@ -141,7 +162,6 @@ fun SwitchCard(
     checked: Boolean,
     onToggle: () -> Unit,
     enabled: Boolean = true,
-    warning: String? = null,
 ) {
     Row(
         Modifier
@@ -154,16 +174,30 @@ fun SwitchCard(
         Column(Modifier.weight(1f).padding(end = 16.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium)
             Muted(body, Modifier.padding(top = 4.dp))
-            if (warning != null) {
-                Text(
-                    warning,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.padding(top = 8.dp),
-                )
-            }
         }
         Switch(checked = checked, onCheckedChange = null, enabled = enabled)
+    }
+}
+
+/** A setting that opens something else. */
+@Composable
+internal fun LinkCard(title: String, body: String, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .card(onClick)
+            .fillMaxWidth()
+            .padding(20.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f).padding(end = 16.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            Muted(body, Modifier.padding(top = 4.dp))
+        }
+        Icon(
+            painterResource(R.drawable.ic_chevron),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
@@ -252,6 +286,8 @@ fun AppRow(
     subtitle: String?,
     modifier: Modifier = Modifier,
     grayIcon: Boolean = false,
+    /** How much of the longest-used app's time this one had, drawn as a bar under its name. */
+    share: Float? = null,
     trailing: @Composable RowScope.() -> Unit,
 ) {
     Row(
@@ -271,6 +307,16 @@ fun AppRow(
                 overflow = TextOverflow.Ellipsis,
             )
             if (subtitle != null) Muted(subtitle)
+            if (share != null) {
+                Box(
+                    Modifier
+                        .padding(top = 6.dp)
+                        .fillMaxWidth(share.coerceIn(0.02f, 1f))
+                        .height(4.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)),
+                )
+            }
         }
         trailing()
     }

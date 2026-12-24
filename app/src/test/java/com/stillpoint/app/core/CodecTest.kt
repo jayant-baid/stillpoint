@@ -37,4 +37,12 @@ class CodecTest {
         val ledger = UsageLedger("2026-11-06", mapOf("com.x.android" to 5_000_000_000L))
         assertEquals(ledger, Codec.decodeLedger(Codec.encodeLedger(ledger)))
     }
+
+    @Test
+    fun `settings saved with the old filters still load`() {
+        val config = Config(appLimits = mapOf("a" to 15))
+        val old = "{\"strictFilter\":true,\"dnsGuard\":true," +
+            Codec.encodeConfig(config).removePrefix("{")
+        assertEquals(config, Codec.decodeConfig(old))
+    }
 }

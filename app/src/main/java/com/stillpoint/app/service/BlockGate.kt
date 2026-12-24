@@ -20,6 +20,12 @@ object BlockGate {
 
     val current = MutableStateFlow<Info?>(null)
 
+    /** An adult site closed in the browser [pkg], [at] a time since the phone started. */
+    data class ClosedSite(val pkg: String, val at: Long)
+
+    /** Set from when a site is closed until the person leaves the stop page. */
+    val closedSite = MutableStateFlow<ClosedSite?>(null)
+
     /** Lets an app that asks first open, for as long as was chosen. */
     fun openFor(minutes: Int) {
         val info = current.value ?: return

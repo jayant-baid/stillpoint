@@ -3,6 +3,7 @@ package com.stillpoint.app.service
 import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
 import android.content.Context
+import android.os.SystemClock
 import android.util.Log
 import com.stillpoint.app.core.AppEvent
 import com.stillpoint.app.core.UsageReplay
@@ -36,19 +37,41 @@ object SystemUsage {
     /** The day the past was last filled in for. Finished days don't change, so once a day is enough. */
     @Volatile private var filledFor: String? = null
 
-    /** Reads the record and adds what Stillpoint missed to today's usage. */
+    /**
+     * Reading a day and a half of events costs close to a second of processor time. Stillpoint counts
+     * for itself while it runs, so the record only has to be read now and then.
+     */
+    private const val FRESH_MS = 10 * 60 * 1_000L
+
+    private var readAt = 0L
+
+    /** The start of the day last read for. It moves when a day ends or the reset time changes. */
+    private var readFrom: Long? = null
+
+    /** Makes the next [refresh] read the record, after a time when nothing was being counted. */
+    @Synchronized
+    fun expire() {
+        readFrom = null
+    }
+
+    /** Reads the record and adds what Stillpoint missed to today's usage, unless that was just done. */
+    @Synchronized
     fun refresh(context: Context) {
         if (!hasUsageAccess(context)) return
         val day = Store.today()
         val from = Store.dayStartMs()
         val now = System.currentTimeMillis()
         if (now <= from) return
+        val elapsed = SystemClock.elapsedRealtime()
+        if (readFrom == from && elapsed - readAt < FRESH_MS) return
         try {
             Store.mergeUsage(read(context, from, now, Apps.exemptPackages(context)), day)
             if (filledFor != day) {
                 fillPastDays(context, day)
                 filledFor = day
             }
+            readFrom = from
+            readAt = elapsed
         } catch (e: RuntimeException) {
             Log.w(TAG, "Could not read Android's usage record", e)
         }

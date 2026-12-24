@@ -20,12 +20,13 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Run unit tests and build
         run: ./gradlew testDebugUnitTest assembleDebug
-      - name: Fail if the app gains accessibility access
+      - name: Fail if accessibility reaches beyond the browsers
         run: |
           MANIFEST=$(find app/build/intermediates -name AndroidManifest.xml -path '*debug*' | head -1)
           test -n "$MANIFEST"
-          if grep -q 'BIND_ACCESSIBILITY_SERVICE' "$MANIFEST"; then
-            echo "Accessibility access must stay out. See CONTRIBUTING.md." >&2
+          if [ "$(grep -c 'BIND_ACCESSIBILITY_SERVICE' "$MANIFEST")" -ne 1 ] ||
+            ! grep -q 'android:packageNames="com.android.chrome,' app/src/main/res/xml/site_block_service.xml; then
+            echo "Accessibility is only for closing adult sites in browsers. See CONTRIBUTING.md." >&2
             exit 1
           fi
       - name: Fail if the app gains internet access
@@ -33,6 +34,6 @@ jobs:
           MANIFEST=$(find app/build/intermediates -name AndroidManifest.xml -path '*debug*' | head -1)
           test -n "$MANIFEST"
           if grep -q 'android.permission.INTERNET' "$MANIFEST"; then
-            echo "Stillpoint stays offline. Adult sites are blocked by browser policies. See CONTRIBUTING.md." >&2
+            echo "Stillpoint stays offline. See CONTRIBUTING.md." >&2
             exit 1
           fi

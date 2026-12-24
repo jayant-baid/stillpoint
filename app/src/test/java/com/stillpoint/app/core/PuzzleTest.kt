@@ -54,4 +54,26 @@ class PuzzleTest {
             assertFalse(it, Puzzles.isCorrect(puzzle, it))
         }
     }
+
+    @Test
+    fun `three right answers in a row finish a run, each a different kind`() {
+        repeat(200) {
+            var run = PuzzleRun(3)
+            repeat(3) {
+                assertFalse(run.isFinished)
+                run = run.answer(run.current.answer.toString())
+            }
+            assertTrue(run.isFinished)
+            assertEquals(3, run.solved.map { it.instruction }.toSet().size)
+        }
+    }
+
+    @Test
+    fun `a wrong answer goes back to the start`() {
+        var run = PuzzleRun(3)
+        repeat(2) { run = run.answer(run.current.answer.toString()) }
+        run = run.answer("0")
+        assertEquals(0, run.solved.size)
+        assertFalse(run.isFinished)
+    }
 }

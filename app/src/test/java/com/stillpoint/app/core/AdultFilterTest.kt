@@ -4,29 +4,65 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 class AdultFilterTest {
+    private fun blocks(vararg addresses: String) = addresses.forEach { assertTrue(it, AdultFilter.isBlocked(it)) }
+
+    private fun allows(vararg addresses: String) = addresses.forEach { assertFalse(it, AdultFilter.isBlocked(it)) }
+
     @Test
-    fun `only the old filter's own hosts are put back`() {
-        assertTrue(OldDnsFilter.isOurs(PrivateDns("hostname", "Family.cloudflare-dns.com")))
-        assertTrue(OldDnsFilter.isOurs(PrivateDns("hostname", "family-filter-dns.cleanbrowsing.org")))
-        assertFalse("switched off by hand", OldDnsFilter.isOurs(PrivateDns("off", "family.cloudflare-dns.com")))
-        assertFalse(OldDnsFilter.isOurs(PrivateDns("hostname", "dns.google")))
-        assertFalse(OldDnsFilter.isOurs(PrivateDns(null, null)))
+    fun `closes listed sites however the address is written`() {
+        blocks(
+            "pornhub.com", "https://www.pornhub.com/view?id=1", "m.xvideos.com/new", "XNXX.COM", "http://user@xhamster.com:8080/a",
+            "onlyfans.com/someone", "anything.xxx", "chaturbate.com.", "e621.net#top",
+        )
     }
 
     @Test
-    fun `restoring keeps the saved DNS, or falls back to automatic`() {
-        val nextDns = PrivateDns("hostname", "abc123.dns.nextdns.io")
-        assertEquals(nextDns, OldDnsFilter.restored(nextDns))
-        assertEquals("opportunistic", OldDnsFilter.restored(PrivateDns(null, null)).mode)
+    fun `closes unlisted sites by their name`() = blocks("best-porn-tube.net", "xvideos99.example", "freehentai.io")
+
+    @Test
+    fun `closes searches for adult content`() {
+        blocks(
+            "https://www.google.com/search?q=free+porn&hl=en", "search.brave.com/search?q=sexy%20videos",
+            "duckduckgo.com/?q=xxx", "youtube.com/results?search_query=blue+film", "google.com/search?q=porn%2",
+        )
+    }
+
+    @Test
+    fun `leaves ordinary pages alone`() {
+        allows(
+            "", "example.com", "Search or type web address", "google.com/search?q=sex+education", "essex.ac.uk", "sussex.gov.uk",
+            "google.com/search?q=middlesex+weather", "adultlearning.org", "babes.example", "youtube.com", "news.example/porn-law",
+            "notpornhub", "google.com/search?q=popcorn", "google.com/search?q=100%",
+        )
+    }
+
+    @Test
+    fun `leaves help with stopping open`() {
+        allows("yourbrainonporn.com/start", "google.com/search?q=how+to+quit+porn", "google.com/search?q=porn+addiction+help")
+        blocks("pornhub.com/?q=quit")
+    }
+
+    @Test
+    fun `every entry is a plain host, so none can block more than it says`() {
+        AdultFilter.blocked.forEach { assertTrue(it, Regex("[a-z0-9-]+(\\.[a-z0-9-]+)*").matches(it)) }
+        listOf("com", "org", "net", "google.com", "reddit.com", "youtube.com").forEach { assertFalse(it, it in AdultFilter.blocked) }
+    }
+
+    @Test
+    fun `Android is asked about exactly the browsers that can be read`() {
+        val xml = File("src/main/res/xml/site_block_service.xml").readText()
+        val names = Regex("packageNames=\"([^\"]+)\"").find(xml)!!.groupValues[1].split(',')
+        assertEquals(AdultFilter.readableBrowsers, names.toSet())
     }
 
     @Test
     fun `switching off waits 48 hours, then happens by itself`() {
-        val on = Config(blockAdultSites = true)
-        val asked = on.withAdultOffRequested(now = 1_000L)
+        val asked = Config(blockAdultSites = true).withAdultOffRequested(now = 1_000L)
         assertEquals(1_000L + 48 * 60 * 60 * 1_000L, asked.adultOffAt)
+        assertEquals(asked, Codec.decodeConfig(Codec.encodeConfig(asked)))
         assertTrue(asked.withAdultOffDue(asked.adultOffAt - 1).blockAdultSites)
         assertEquals(Config(), asked.withAdultOffDue(asked.adultOffAt))
     }
@@ -37,82 +73,5 @@ class AdultFilterTest {
         assertEquals(asked, asked.withAdultOffRequested(now = 5_000L))
         assertEquals(Config(blockAdultSites = true), asked.withAdultOffCancelled())
         assertEquals(Config(), Config().withAdultOffRequested(now = 1_000L))
-    }
-
-    @Test
-    fun `a pending switch-off survives a restart`() {
-        val asked = Config(blockAdultSites = true).withAdultOffRequested(now = 1_000L)
-        assertEquals(asked, Codec.decodeConfig(Codec.encodeConfig(asked)))
-    }
-
-    @Test
-    fun `browsers get the list as JSON text, within Chrome's limit`() {
-        val list = org.json.JSONArray(AdultFilter.browserPolicies["URLBlocklist"] as String)
-        assertEquals(AdultFilter.blocked.size, list.length())
-        assertTrue(list.length() in 100..AdultFilter.MAX_BLOCKED)
-        assertEquals(true, AdultFilter.browserPolicies["ForceGoogleSafeSearch"])
-        assertFalse("DNS is left alone", AdultFilter.browserPolicies.keys.any { "Dns" in it })
-        assertTrue("com.brave.browser" in AdultFilter.policyBrowsers)
-    }
-
-    @Test
-    fun `every entry is a plain host, so none can block more than it says`() {
-        AdultFilter.blocked.forEach { assertTrue(it, Regex("[a-z0-9-]+(\\.[a-z0-9-]+)*").matches(it)) }
-        listOf("com", "org", "net", "google.com", "reddit.com", "youtube.com").forEach { assertFalse(it, it in AdultFilter.blocked) }
-    }
-
-    @Test
-    fun `settings saved with the DNS filter and browser lock still load`() {
-        val old = "{\"browserSettingsLock\":true,\"strictFilter\":true,\"browserSettingsOpenUntil\":5," +
-            Codec.encodeConfig(Config(blockAdultSites = true)).removePrefix("{")
-        assertEquals(Config(blockAdultSites = true), Codec.decodeConfig(old))
-    }
-
-    @Test
-    fun `settings saved with the old VPN guard still load`() {
-        val old = "{\"dnsGuard\":true,\"nextDnsId\":\"abc123\"," +
-            Codec.encodeConfig(Config(blockAdultSites = true)).removePrefix("{")
-        assertEquals(Config(blockAdultSites = true), Codec.decodeConfig(old))
-    }
-
-    @Test
-    fun `the setting survives a round trip`() {
-        val config = Config(blockAdultSites = true)
-        assertEquals(config, Codec.decodeConfig(Codec.encodeConfig(config)))
-    }
-
-    @Test
-    fun `an app is used up by its own limit or a shared one`() {
-        val config = Config(
-            appLimits = mapOf("a" to 1),
-            groups = listOf(LimitGroup("g", "G", 2, setOf("b", "c"))),
-        )
-        val usage = mapOf("a" to 60_000L, "b" to 120_000L)
-        assertTrue(LimitEngine.isUsedUp("a", config, usage))
-        assertTrue(LimitEngine.isUsedUp("c", config, usage))
-        assertFalse(LimitEngine.isUsedUp("a", config, mapOf("a" to 59_999L)))
-        assertFalse(LimitEngine.isUsedUp("d", config, usage))
-    }
-
-    @Test
-    fun `three right answers in a row finish a run, each a different kind`() {
-        repeat(200) {
-            var run = PuzzleRun(3)
-            repeat(3) {
-                assertFalse(run.isFinished)
-                run = run.answer(run.current.answer.toString())
-            }
-            assertTrue(run.isFinished)
-            assertEquals(3, run.solved.map { it.instruction }.toSet().size)
-        }
-    }
-
-    @Test
-    fun `a wrong answer goes back to the start`() {
-        var run = PuzzleRun(3)
-        repeat(2) { run = run.answer(run.current.answer.toString()) }
-        run = run.answer("0")
-        assertEquals(0, run.solved.size)
-        assertFalse(run.isFinished)
     }
 }

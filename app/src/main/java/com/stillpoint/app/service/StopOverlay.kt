@@ -95,6 +95,7 @@ class StopOverlay(private val context: Context) {
     }
 
     private fun leave() {
+        BlockGate.closedSite.value = null
         // In this order, because being on display is what allows opening the home screen.
         openHomeScreen(context)
         hide()

@@ -185,6 +185,9 @@ private fun GroupEditor(
                     Modifier.padding(start = PageMargin, end = PageMargin, bottom = 8.dp),
                 )
             }
+            if (apps.isNotEmpty() && shown.isEmpty()) {
+                item { Muted("No app has that name.", Modifier.padding(PageGutter)) }
+            }
             itemsIndexed(shown, key = { _, app -> app.pkg }) { index, app ->
                 val checked = app.pkg in selected
                 AppRow(

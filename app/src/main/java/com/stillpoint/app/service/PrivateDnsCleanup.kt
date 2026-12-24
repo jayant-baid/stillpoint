@@ -18,7 +18,6 @@ object PrivateDnsCleanup {
     private const val KEY_SAVED_MODE = "saved_mode"
     private const val KEY_SAVED_HOST = "saved_host"
 
-    /** Call after [DeviceOwner.sync], which unlocks the setting if an older version locked it. */
     fun run(context: Context) {
         val prefs = context.getSharedPreferences("adult_filter", Context.MODE_PRIVATE)
         if (!prefs.getBoolean(KEY_ACTIVE, false)) return
@@ -28,7 +27,7 @@ object PrivateDnsCleanup {
                 if (GrayscaleController.isPermitted(context)) {
                     write(context, OldDnsFilter.restored(saved))
                 } else {
-                    DeviceOwner.setAutomaticDns(context)
+                    OldDeviceOwner.setAutomaticDns(context)
                 }
                 // Android can refuse without saying so. What was saved is kept, to try again later.
                 if (OldDnsFilter.isOurs(read(context))) return

@@ -25,7 +25,7 @@ data class Config(
     val lockExhausted: Boolean = false,
     /** When all limits reset, in minutes after midnight. 360 means 6:00 AM. */
     val resetMinute: Int = 0,
-    /** Whether adult websites are blocked across the phone. */
+    /** Whether adult sites are closed in browsers. */
     val blockAdultSites: Boolean = false,
     /** When the adult site block switches itself off, in epoch milliseconds. 0 while none is asked for. */
     val adultOffAt: Long = 0L,
@@ -36,8 +36,6 @@ data class Config(
     /** Whether that session can't be ended early. */
     val focusStrict: Boolean = false,
     val focusSchedules: List<FocusSchedule> = emptyList(),
-    /** When sessions were last ended early. Any schedule that had started by then stays off until its next run. */
-    val focusEndedAt: Long = 0L,
     /** Apps that ask for a moment, and for how long, each time they open. */
     val pauseApps: Set<String> = emptySet(),
     /** Most time to spend in apps a day, or 0 for no goal. */
@@ -56,6 +54,12 @@ sealed interface BlockReason {
 
     /** Not blocked, but asks first. [opens] is how many times it was opened today. */
     data class Pause(val opens: Int) : BlockReason
+
+    /** An adult site was open. The page is already closed. */
+    data object AdultSite : BlockReason
+
+    /** A browser whose address bar can't be read, while adult sites are blocked. */
+    data object UnreadableBrowser : BlockReason
 }
 
 data class Decision(

@@ -1,46 +1,25 @@
 package com.stillpoint.app.core
 
-import org.json.JSONArray
-
-/** Android's Private DNS setting. Either part can be missing on a phone where it was never changed. */
-data class PrivateDns(val mode: String?, val host: String?)
+import java.net.URLDecoder
 
 /**
- * Versions before 0.12 blocked adult sites by pointing Private DNS at a family filter, which slowed
- * every lookup on the phone. This is only what's needed to put the person's own setting back.
- */
-object OldDnsFilter {
-    private val hosts = setOf("family.cloudflare-dns.com", "family-filter-dns.cleanbrowsing.org")
-
-    /** Whether [current] is a filter Stillpoint set. Anything else is the person's own choice. */
-    fun isOurs(current: PrivateDns): Boolean =
-        current.mode == "hostname" && current.host?.lowercase() in hosts
-
-    /** What Private DNS should go back to. A missing mode means Android's own default, automatic. */
-    fun restored(saved: PrivateDns) = saved.copy(mode = saved.mode ?: "opportunistic")
-}
-
-/**
- * Blocks adult sites inside the browser, with Chrome's own enterprise policies. The browser checks its
- * list on the phone, so nothing is looked up elsewhere and nothing slows down. Only a Device Owner
- * can give a browser policies.
+ * Decides whether what a browser's address bar says is an adult site, or a search for one. All of it
+ * happens on the phone, from the lists below.
  */
 object AdultFilter {
     /** How long switching the block off takes. Long enough for any urge to pass. */
     const val OFF_DELAY_MS = 48 * 60 * 60 * 1_000L
 
-    /** Browsers that read Chrome's enterprise policies. */
-    val policyBrowsers = setOf(
+    /** Browsers whose address bar can be read. The accessibility service's own list has to match. */
+    val readableBrowsers = setOf(
         "com.android.chrome",
         "com.chrome.beta",
         "com.chrome.dev",
         "com.chrome.canary",
         "com.microsoft.emmx",
         "com.brave.browser",
+        "com.jio.web",
     )
-
-    /** Chrome ignores entries past this many. */
-    const val MAX_BLOCKED = 1_000
 
     /** Address endings kept for adult sites. */
     private val endings = listOf("xxx", "porn", "sex", "adult")
@@ -73,14 +52,61 @@ object AdultFilter {
         fsiblog.com antarvasna3.com desixnxx.net hotpornfile.org
     """.trim().split(Regex("\\s+"))
 
-    val blocked: List<String> = (endings + sites).distinct()
+    val blocked: Set<String> = (endings + sites).toSet()
 
-    /** The names and values are Chrome's own. On Android it takes a list as JSON text. */
-    val browserPolicies: Map<String, Any> by lazy {
-        mapOf(
-            "URLBlocklist" to JSONArray(blocked).toString(),
-            "ForceGoogleSafeSearch" to true,
-        )
+    /** Sites that help people stop, whose names would otherwise match. */
+    private val helpful = setOf("yourbrainonporn.com", "quitporn.com", "pornhelp.org", "antipornography.org")
+
+    /** Found in the names of adult sites that aren't on the list, and hardly anywhere else. */
+    private val stems = listOf("porn", "xvideo", "xnxx", "xhamster", "hentai", "redtube", "chaturbate", "sexvideo", "desisex")
+
+    private val searchWords = setOf("xxx", "nsfw", "nude", "nudes", "milf", "onlyfans", "brazzers", "camgirl", "camgirls")
+    private val searchPhrases = listOf("sex video", "sexy video", "sex clip", "sex movie", "blue film", "adult video", "naked girl", "naked women")
+
+    /** Someone looking for a way out should find it. */
+    private val helpWords = setOf(
+        "quit", "quitting", "stop", "stopping", "addiction", "addicted", "recovery", "relapse", "overcome",
+        "block", "blocker", "blocking", "avoid", "therapy", "harmful", "effects",
+    )
+
+    /** What search engines call the text that was searched for. */
+    private val searchParams = setOf("q", "p", "query", "search_query", "text", "wd", "k", "search")
+
+    /** Whether the [address] shown for the open page should be closed. */
+    fun isBlocked(address: String): Boolean {
+        val text = address.trim().lowercase()
+        if (text.isEmpty()) return false
+        if (' ' in text.substringBefore('/')) return isBlockedSearch(text)
+        val rest = text.substringAfter("://")
+        val host = rest.takeWhile { it !in "/?#" }.substringAfterLast('@').substringBefore(':').trim('.')
+        if (isBlockedHost(host)) return true
+        val query = rest.substringAfter('?', "").substringBefore('#')
+        return query.split('&').any { part ->
+            part.substringBefore('=') in searchParams && isBlockedSearch(decode(part.substringAfter('=', "")))
+        }
+    }
+
+    private fun isBlockedHost(host: String): Boolean {
+        // The host itself and everything it sits under: a.b.com, b.com, com.
+        val parents = generateSequence(host) { it.substringAfter('.', "").ifEmpty { null } }.toList()
+        if (parents.any { it in helpful }) return false
+        return parents.any { it in blocked } || ('.' in host && stems.any { it in host })
+    }
+
+    private fun isBlockedSearch(search: String): Boolean {
+        val words = search.split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }
+        if (words.any { it in helpWords }) return false
+        val joined = words.joinToString(" ", " ", " ")
+        return words.any { word -> word in searchWords || stems.any { it in word } } ||
+            // Plurals too, such as "sex videos".
+            searchPhrases.any { " $it " in joined || " ${it}s " in joined }
+    }
+
+    private fun decode(value: String): String = try {
+        URLDecoder.decode(value, "UTF-8")
+    } catch (_: IllegalArgumentException) {
+        // Cut off in the middle of a code. The rest still reads well enough.
+        value.replace('+', ' ')
     }
 }
 

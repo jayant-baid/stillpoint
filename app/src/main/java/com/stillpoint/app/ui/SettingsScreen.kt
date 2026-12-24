@@ -161,19 +161,15 @@ fun SettingsScreen(
             }
         }
 
-        item { SectionLabel("Adult sites") }
-        item { OwnerLockCard(config) }
-
         item { SectionLabel("Privacy and security") }
         item {
             Column(Modifier.card().fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp)) {
                 Fact("No internet access", "Stillpoint can't go online at all, and sends nothing.")
                 Fact("Stays on this phone", "Your limits and usage are stored only in this app, and are left out of backups.")
-                Fact("No accessibility access", "Stillpoint sees which apps you open and when, using Usage Access. It can't read what's on your screen, what you type, or your messages.")
+                Fact("Accessibility access, only for adult sites", "Optional. It reads the address bar in Chrome, Edge, Brave and JioSphere, and nothing else: not the page, what you type, or any other app.")
                 Fact("One system setting", "The optional permission is used only for the colour filter. After an update from an older version, it also puts your own Private DNS setting back, once.")
-                Fact("No VPN and no DNS changes", "Adult sites are blocked inside the browser, so your connection isn't touched.")
-                Fact("Device Owner, only if you set it up", "Used only to give browsers the list of blocked sites, lock date settings and hide other browsers while blocking is on, and keep Stillpoint installed. It can't see your accounts, files or messages.")
-                Fact("Easy to remove", "Switch off adult site blocking first, which takes 48 hours, and stop being Device Owner if you set it up. Then uninstalling removes Stillpoint's permissions and data.")
+                Fact("No VPN and no DNS changes", "Your connection isn't touched.")
+                Fact("Easy to remove", "Uninstalling removes Stillpoint's permissions and data.")
             }
             Muted("Version $versionName", Modifier.padding(horizontal = PageGutter, vertical = 20.dp))
         }

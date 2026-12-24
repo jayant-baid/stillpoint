@@ -75,6 +75,8 @@ fun GrayscaleScreen(apps: List<InstalledApp>?, config: Config, onBack: () -> Uni
         }
         if (apps == null) {
             item { Muted("Loading your apps", Modifier.padding(PageGutter)) }
+        } else if (shown.isEmpty()) {
+            item { Muted("No app has that name.", Modifier.padding(PageGutter)) }
         }
         itemsIndexed(shown, key = { _, app -> app.pkg }) { index, app ->
             val gray = config.isGrayApp(app.pkg, now)

@@ -67,11 +67,13 @@ class BlockActivity : ComponentActivity() {
 
     override fun onStop() {
         BlockGate.screenShowing = false
+        BlockGate.closedSite.value = null
         super.onStop()
     }
 
     /** The service sees the home screen open, clears the gate, and that closes this screen. */
     private fun goHome() {
+        BlockGate.closedSite.value = null
         openHomeScreen(this)
     }
 }
@@ -93,6 +95,14 @@ internal fun StopPage(info: BlockGate.Info, onLeave: () -> Unit, onOpen: (minute
                 "${info.appLabel} can wait",
                 "${reason.focus.name} is on until ${formatClock(reason.focus.until)}." +
                     if (reason.focus.strict) " It can't be ended early." else " To end it early, open Focus in Stillpoint.",
+            )
+            BlockReason.AdultSite -> Message(
+                "That page is closed",
+                "The urge will pass, even if it doesn't feel like it yet. Put the phone down for a few minutes.",
+            )
+            BlockReason.UnreadableBrowser -> Message(
+                "${info.appLabel} stays closed",
+                "Stillpoint can't check sites in this browser, so it doesn't open while adult sites are blocked.",
             )
             is BlockReason.Pause -> {
                 PauseMessage(info, reason.opens, onLeave, onOpen)

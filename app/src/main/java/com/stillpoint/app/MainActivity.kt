@@ -53,8 +53,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.stillpoint.app.data.Apps
 import com.stillpoint.app.data.InstalledApp
 import com.stillpoint.app.data.Store
-import com.stillpoint.app.service.DeviceOwner
 import com.stillpoint.app.service.GrayscaleController
+import com.stillpoint.app.service.OldDeviceOwner
 import com.stillpoint.app.service.PrivateDnsCleanup
 import com.stillpoint.app.service.StillpointService
 import com.stillpoint.app.service.SystemUsage
@@ -137,15 +137,21 @@ private fun Root(startTab: Tab) {
         value = withContext(Dispatchers.Default) { Apps.loadLaunchable(context) }
     }
 
-    // Applies a change at once, and covers the case where the service isn't running.
+    // Counted in today's total, so Today lists them too, though they can't be given a limit.
+    val unlistedPackages = apps?.let { loaded -> usage.keys - loaded.map { it.pkg }.toSet() }.orEmpty()
+    val unlisted by produceState(emptyList<InstalledApp>(), unlistedPackages) {
+        value = withContext(Dispatchers.Default) { Apps.loadUnlisted(context, unlistedPackages) }
+    }
+
     // Fills in time used while Stillpoint wasn't running, from Android's own usage record.
     LaunchedEffect(resumes, setup.usageAccess) {
         withContext(Dispatchers.Default) { SystemUsage.refresh(context) }
     }
 
-    LaunchedEffect(config.blockAdultSites, resumes) {
+    LaunchedEffect(resumes) {
+        // Here too, since the service that counts time doesn't run without usage access.
         Store.endAdultBlockIfDue()
-        DeviceOwner.sync(context, config.blockAdultSites)
+        OldDeviceOwner.release(context)
         PrivateDnsCleanup.run(context)
         StillpointService.start(context)
     }
@@ -173,6 +179,7 @@ private fun Root(startTab: Tab) {
                 null -> when (tab) {
                     Tab.Today -> TodayScreen(
                         apps,
+                        unlisted,
                         config,
                         usage,
                         history,

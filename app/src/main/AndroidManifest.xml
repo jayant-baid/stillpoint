@@ -2,7 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Security: Stillpoint never goes online. Adult sites are blocked by the browser itself. -->
+    <!-- Security: Stillpoint never goes online. -->
     <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
 
     <!-- Security: not needed, so stripped even if a library asks for it. -->
@@ -39,8 +39,10 @@
         android:theme="@style/AppTheme"
         tools:targetApi="31">
 
+        <!-- Handles turning the phone itself, so a half-finished edit or puzzle isn't lost. -->
         <activity
             android:name=".MainActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden"
             android:exported="true"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
@@ -66,8 +68,22 @@
                 android:value="Counts foreground app time to enforce limits the user has set" />
         </service>
 
-        <!-- Device Owner, set up only over USB with adb (see README). Exported only because Android
-             requires it, and only Android can bind to it. It does nothing by itself. -->
+        <!-- Closes adult sites. Off until switched on in Android's accessibility settings. Exported only
+             because Android requires it, and only Android can bind to it. -->
+        <service
+            android:name=".service.SiteBlockService"
+            android:exported="true"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/site_block_service" />
+        </service>
+
+        <!-- Kept so a phone where an older version was made Device Owner can step down. Exported only
+             because Android requires it, and only Android can bind to it. -->
         <receiver
             android:name=".service.OwnerReceiver"
             android:exported="true"

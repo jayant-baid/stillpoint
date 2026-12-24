@@ -1,5 +1,8 @@
 package com.stillpoint.app.ui
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -14,9 +17,11 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -36,9 +41,10 @@ import com.stillpoint.app.data.InstalledApp
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
-private val DateLine = DateTimeFormatter.ofPattern("EEEE d MMMM")
+private val DateLine = DateTimeFormatter.ofPattern("EEE d MMMM")
 private const val MAX_RINGS = 3
 private const val DAYS_SHOWN = 7
+private const val SHORT_USE_MS = 60_000L
 
 /** An app or a group with a limit. A group has no app of its own to edit. */
 private data class LimitLine(
@@ -55,6 +61,8 @@ private data class LimitLine(
 @Composable
 fun TodayScreen(
     apps: List<InstalledApp>?,
+    /** Used today but not in the app drawer, so they have no limit to set. */
+    unlisted: List<InstalledApp>,
     config: Config,
     usage: Map<String, Long>,
     history: List<DayRecord>,
@@ -64,6 +72,7 @@ fun TodayScreen(
 ) {
     var editing by remember { mutableStateOf<InstalledApp?>(null) }
     var settingGoal by remember { mutableStateOf(false) }
+    var showShortUses by rememberSaveable { mutableStateOf(false) }
     val lastDays = history.takeLast(DAYS_SHOWN).reversed()
     val loaded = apps.orEmpty()
     val byPackage = remember(loaded) { loaded.associateBy { it.pkg } }
@@ -82,9 +91,14 @@ fun TodayScreen(
     }
     // Closest to running out first, which is also the order of the rings.
     val lines = (appLines + groupLines).sortedWith(compareBy({ -it.fraction }, { it.label.lowercase() }))
-    val others = loaded
+    val otherUses = (loaded + unlisted.filter { it.pkg !in byPackage })
         .filter { it.pkg !in config.appLimits && (usage[it.pkg] ?: 0L) > 0L }
         .sortedByDescending { usage[it.pkg] ?: 0L }
+    // Dozens of apps opened for a moment would bury the ones that took the day.
+    val shortUses = otherUses.count { (usage[it.pkg] ?: 0L) < SHORT_USE_MS }
+    val folded = shortUses > 1 && shortUses < otherUses.size
+    val others = if (folded && !showShortUses) otherUses.dropLast(shortUses) else otherUses
+    val longestUse = otherUses.firstOrNull()?.let { usage[it.pkg] } ?: 0L
 
     LazyColumn(Modifier.fillMaxSize()) {
         item { PageHeader("Today", onSettings = onOpenSettings) }
@@ -112,9 +126,19 @@ fun TodayScreen(
                 AppRow(
                     app,
                     subtitle = if (LimitEngine.isUsedUp(app.pkg, config, usage)) "Its group is out of time" else null,
-                    Modifier.listRow(index, others.size) { editing = app },
+                    Modifier.listRow(index, others.size, if (app.pkg in byPackage) ({ editing = app }) else null),
                     grayIcon = LimitEngine.isUsedUp(app.pkg, config, usage),
+                    share = (usage[app.pkg] ?: 0L).toFloat() / longestUse,
                 ) { Muted(formatUsage(usage[app.pkg] ?: 0L)) }
+            }
+            if (folded) {
+                item {
+                    TextAction(
+                        if (showShortUses) "Hide apps under a minute" else "Show $shortUses more, each under a minute",
+                        { showShortUses = !showShortUses },
+                        Modifier.padding(horizontal = PageGutter),
+                    )
+                }
             }
         }
         if (apps != null) {
@@ -145,19 +169,22 @@ fun TodayScreen(
 @Composable
 private fun DayPanel(totalMs: Long, lines: List<LimitLine>, resetLabel: String) {
     val panel = panelColors()
+    // The rings fill once when the page opens. Android's own animation setting can switch this off.
+    val filled = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { filled.animateTo(1f, tween(durationMillis = 700, easing = FastOutSlowInEasing)) }
     Row(
         Modifier
             .padding(horizontal = PageMargin)
             .fillMaxWidth()
             .clip(MaterialTheme.shapes.extraLarge)
             .background(panel.background)
-            .padding(24.dp),
+            .padding(20.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Column(Modifier.weight(1f)) {
             Text(LocalDate.now().format(DateLine), style = MaterialTheme.typography.bodyMedium, color = panel.muted)
-            Text(
+            FittingText(
                 formatUsage(totalMs),
                 style = MaterialTheme.typography.displayLarge,
                 color = panel.content,
@@ -177,7 +204,7 @@ private fun DayPanel(totalMs: Long, lines: List<LimitLine>, resetLabel: String) 
                 color = panel.muted,
             )
         }
-        Canvas(Modifier.size(116.dp)) {
+        Canvas(Modifier.size(108.dp)) {
             val stroke = 9.dp.toPx()
             val step = 15.dp.toPx()
             drawCircle(panel.content, radius = 6.dp.toPx())
@@ -189,7 +216,7 @@ private fun DayPanel(totalMs: Long, lines: List<LimitLine>, resetLabel: String) 
                     drawArc(
                         color = if (isRunningOut(line.usedMs, line.minutes)) panel.signal else panel.content,
                         startAngle = -90f,
-                        sweepAngle = 360f * line.fraction.coerceIn(0f, 1f),
+                        sweepAngle = 360f * line.fraction.coerceIn(0f, 1f) * filled.value,
                         useCenter = false,
                         topLeft = Offset(center.x - radius, center.y - radius),
                         size = Size(radius * 2, radius * 2),

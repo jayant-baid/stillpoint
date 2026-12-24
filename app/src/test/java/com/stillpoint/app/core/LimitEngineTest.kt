@@ -131,4 +131,17 @@ class LimitEngineTest {
     fun `no foreground app means no block and no gray`() {
         assertEquals(Decision(null, false), LimitEngine.decide(null, Config(), emptyMap(), nowMs = 0))
     }
+
+    @Test
+    fun `an app is used up by its own limit or a shared one`() {
+        val config = Config(
+            appLimits = mapOf("a" to 1),
+            groups = listOf(LimitGroup("g", "G", 2, setOf("b", "c"))),
+        )
+        val usage = mapOf("a" to 60_000L, "b" to 120_000L)
+        assertTrue(LimitEngine.isUsedUp("a", config, usage))
+        assertTrue(LimitEngine.isUsedUp("c", config, usage))
+        assertFalse(LimitEngine.isUsedUp("a", config, mapOf("a" to 59_999L)))
+        assertFalse(LimitEngine.isUsedUp("d", config, usage))
+    }
 }

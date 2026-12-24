@@ -3,4 +3,6 @@
     <string name="app_name">Stillpoint</string>
     <string name="notification_channel">Running in the background</string>
     <string name="notification_title">Counting app time</string>
+    <string name="site_block_summary">Closes adult sites in your browsers</string>
+    <string name="site_block_description">Stillpoint reads the address bar in Chrome, Edge, Brave and JioSphere, and closes the page if it is an adult site. It doesn\'t read the page, what you type, or any other app, and nothing is saved or sent.</string>
 </resources>

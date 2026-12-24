@@ -72,6 +72,22 @@ class FocusTest {
     }
 
     @Test
+    fun `ending a session doesn't stop a schedule made afterwards`() {
+        val ended = apps.withFocusStarted(15, false, at(22, 9, 30)).withFocusEnded(at(22, 9, 40), zone)
+        assertEquals("Work", ended.withSchedule(work, at(22, 10), zone).focus(at(22, 10))?.name)
+    }
+
+    @Test
+    fun `an ended schedule from an older version stays ended`() {
+        val old = Codec.encodeConfig(apps.copy(focusSchedules = listOf(work)))
+            .replace("\"endedAt\":0", "\"unused\":0")
+            .replaceFirst("{", "{\"focusEndedAt\":${at(22, 10)},")
+        val config = Codec.decodeConfig(old)
+        assertNull(config.focus(at(22, 11)))
+        assertEquals("Work", config.focus(at(23, 11))?.name)
+    }
+
+    @Test
     fun `nothing can be loosened while focus is on`() {
         val config = apps.copy(focusSchedules = listOf(work))
         val on = at(22, 10)
@@ -105,7 +121,7 @@ class FocusTest {
     @Test
     fun `everything survives a round trip`() {
         val config = apps.copy(
-            focusUntil = 5, focusStrict = true, focusSchedules = listOf(work, night), focusEndedAt = 3,
+            focusUntil = 5, focusStrict = true, focusSchedules = listOf(work, night.copy(endedAt = 3)),
             pauseApps = setOf("x"), dailyGoalMinutes = 180, goalSince = "2026-12-22",
         )
         assertEquals(config, Codec.decodeConfig(Codec.encodeConfig(config)))

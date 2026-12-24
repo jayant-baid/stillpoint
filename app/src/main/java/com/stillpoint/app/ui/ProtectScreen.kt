@@ -1,5 +1,7 @@
 package com.stillpoint.app.ui
 
+import android.content.Intent
+import android.provider.Settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -26,13 +28,14 @@ import com.stillpoint.app.core.withAdultOffCancelled
 import com.stillpoint.app.core.withAdultOffRequested
 import com.stillpoint.app.data.Store
 import com.stillpoint.app.service.PrivateDnsCleanup
+import com.stillpoint.app.service.hasSiteAccess
 import kotlinx.coroutines.delay
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-private val OffDelayHours = AdultFilter.OFF_DELAY_MS / (60 * 60 * 1_000L)
+private const val OFF_DELAY_HOURS = AdultFilter.OFF_DELAY_MS / (60 * 60 * 1_000L)
 private val WhenFormat = DateTimeFormatter.ofPattern("EEE d MMM, h:mm a", Locale.ENGLISH)
 
 /** "Tue 15 Dec, 6:02 PM" */
@@ -51,7 +54,14 @@ fun ProtectScreen(
     val context = LocalContext.current
     var ask by remember { mutableStateOf<Ask?>(null) }
     val anyLocked = LimitEngine.anyLocked(config, usage)
-    val owner by rememberIsOwner()
+    val openSiteAccess = { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+    // Given in Android's settings, so it's checked while the page is open.
+    val siteAccess by produceState(hasSiteAccess(context)) {
+        while (true) {
+            value = hasSiteAccess(context)
+            delay(1_500)
+        }
+    }
     val dnsStuck by produceState(false) {
         while (true) {
             value = PrivateDnsCleanup.isStuck(context)
@@ -62,38 +72,45 @@ fun ProtectScreen(
 
     LazyColumn(Modifier.fillMaxSize()) {
         item { PageHeader("Protect", onSettings = onOpenSettings) }
+        if (dnsStuck) {
+            item {
+                LinkCard(
+                    title = "Switch off Private DNS",
+                    body = "It still points at a filter an older version set. In Android's settings, find Private DNS and set it to automatic.",
+                    onClick = { context.startActivity(Intent(Settings.ACTION_WIRELESS_SETTINGS)) },
+                )
+            }
+        }
         item {
             SwitchCard(
                 title = "Block adult sites",
                 body = when {
-                    config.blockAdultSites && !owner -> "Nothing is blocked right now. Tap to switch this off."
                     config.blockAdultSites && config.adultOffAt != 0L ->
                         "Switching off on ${formatWhen(config.adultOffAt)}, as you asked. Tap to keep it on."
-                    config.blockAdultSites ->
-                        "On in Chrome, Edge and Brave, without touching DNS. Switching this off takes $OffDelayHours hours."
-                    !owner -> "Needs the Device Owner lock, set up once from a computer. Tap to see how."
-                    else -> "Chrome, Edge and Brave refuse known adult sites themselves, so browsing doesn't slow down."
+                    config.blockAdultSites && siteAccess ->
+                        "On. Adult sites and searches close in your browsers. Switching this off takes $OFF_DELAY_HOURS hours."
+                    config.blockAdultSites -> "Not blocking yet. Finish the step below."
+                    else -> "Closes adult sites and searches as soon as they open in your browsers."
                 },
                 checked = config.blockAdultSites,
-                warning = when {
-                    dnsStuck -> "Private DNS still points at the old filter. Switch it off in Android's settings, under Private DNS."
-                    config.blockAdultSites && !owner ->
-                        "Not protected. The old DNS filter is gone, and its replacement needs the Device Owner lock in Settings."
-                    else -> null
-                },
                 onToggle = {
                     when {
-                        // Without the owner lock it blocks nothing, so there's nothing to wait for.
-                        config.blockAdultSites && !owner ->
-                            Store.updateConfig { it.copy(blockAdultSites = false, adultOffAt = 0L) }
                         // Keeping the block is always free and instant.
                         config.adultOffAt != 0L -> Store.updateConfig { it.withAdultOffCancelled() }
                         config.blockAdultSites -> ask = Ask.AdultOff
-                        !owner -> onOpenSettings()
                         else -> ask = Ask.AdultOn
                     }
                 },
             )
+        }
+        if (config.blockAdultSites && !siteAccess) {
+            item {
+                LinkCard(
+                    title = "Turn on accessibility access",
+                    body = "Nothing is blocked without it. In Android's settings, find Stillpoint under downloaded or installed apps and turn it on.",
+                    onClick = openSiteAccess,
+                )
+            }
         }
         item {
             val count = config.grayscaleApps.size
@@ -132,10 +149,11 @@ fun ProtectScreen(
 
     val close = { ask = null }
     when (ask) {
-        Ask.AdultOn -> AdultFilterDialog(
+        Ask.AdultOn -> AdultOnDialog(
             onConfirm = {
                 Store.updateConfig { it.copy(blockAdultSites = true) }
                 close()
+                if (!siteAccess) openSiteAccess()
             },
             onDismiss = close,
         )
@@ -162,21 +180,18 @@ fun ProtectScreen(
     }
 }
 
-/** Says what changes before it does, because getting back out is deliberately slow. */
+/** Says what it reads and what it can break before Android's own warning does. */
 @Composable
-internal fun AdultFilterDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
+private fun AdultOnDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
     Popup(onDismiss) {
         Text("Block adult sites?", style = MaterialTheme.typography.titleMedium)
         Column(
             Modifier.padding(top = 12.dp, bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(
-                "Switching this off again takes $OffDelayHours hours.",
-                style = MaterialTheme.typography.bodyLarge,
-            )
-            Muted("Chrome, Edge and Brave get a list of ${AdultFilter.blocked.size} adult sites to refuse, and Google search turns SafeSearch on. The check happens inside the browser, so nothing slows down and its settings stay open.")
-            Muted("Other browsers, such as Firefox, are hidden until blocking ends. A site that isn't on the list still opens.")
+            Text("Switching this off again takes $OFF_DELAY_HOURS hours.", style = MaterialTheme.typography.bodyLarge)
+            Muted("It needs Android's accessibility access. Stillpoint uses it only to read the address bar in Chrome, Edge, Brave and JioSphere. Nothing is saved or sent.")
+            Muted("Some payment apps, such as Paytm, may refuse to run while it's on. Other browsers stay closed, because Stillpoint can't check them.")
         }
         InkButton("Block adult sites", onConfirm)
         Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.Center) {
@@ -189,7 +204,7 @@ internal fun AdultFilterDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
 @Composable
 private fun AdultOffDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
     Popup(onDismiss) {
-        Text("Switch off in $OffDelayHours hours?", style = MaterialTheme.typography.titleMedium)
+        Text("Switch off in $OFF_DELAY_HOURS hours?", style = MaterialTheme.typography.titleMedium)
         Column(
             Modifier.padding(top = 12.dp, bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -202,7 +217,7 @@ private fun AdultOffDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
         }
         InkButton("Keep blocking", onDismiss)
         Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.Center) {
-            TextAction("Start the $OffDelayHours hours", onConfirm)
+            TextAction("Start the $OFF_DELAY_HOURS hours", onConfirm)
         }
     }
 }

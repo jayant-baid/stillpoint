@@ -97,9 +97,9 @@ private fun appTypography(context: Context): Typography {
     val label = family(Fonts.label(context))
     val base = TextStyle(fontSynthesis = FontSynthesis.None)
     return Typography(
-        displayLarge = base.copy(fontFamily = display, fontSize = 48.sp, lineHeight = 52.sp),
-        headlineLarge = base.copy(fontFamily = display, fontSize = 34.sp, lineHeight = 40.sp),
-        titleMedium = base.copy(fontFamily = title, fontSize = 20.sp, lineHeight = 26.sp),
+        displayLarge = base.copy(fontFamily = display, fontSize = 42.sp, lineHeight = 46.sp),
+        headlineLarge = base.copy(fontFamily = display, fontSize = 28.sp, lineHeight = 34.sp),
+        titleMedium = base.copy(fontFamily = title, fontSize = 18.sp, lineHeight = 24.sp),
         bodyLarge = base.copy(fontFamily = text, fontSize = 16.sp, lineHeight = 22.sp),
         bodyMedium = base.copy(
             fontFamily = text,

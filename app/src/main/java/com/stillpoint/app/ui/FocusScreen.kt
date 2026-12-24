@@ -118,7 +118,7 @@ fun FocusScreen(config: Config, onOpenSettings: () -> Unit, onOpenFocusApps: () 
         }
         item { SectionLabel("Schedules") }
         itemsIndexed(config.focusSchedules, key = { _, it -> it.id }) { index, schedule ->
-            val until = FocusEngine.runningUntil(schedule, config, now).takeIf { config.focusApps.isNotEmpty() }
+            val until = FocusEngine.runningUntil(schedule, now).takeIf { config.focusApps.isNotEmpty() }
             Row(
                 Modifier
                     .listRow(index, config.focusSchedules.size, if (until == null) ({ editing = schedule }) else null)
@@ -400,7 +400,11 @@ private fun AppPicker(
         item {
             LineField(query, { query = it }, "Search apps", Modifier.padding(horizontal = PageMargin, vertical = 12.dp))
         }
-        if (apps == null) item { Muted("Loading your apps", Modifier.padding(PageGutter)) }
+        if (apps == null) {
+            item { Muted("Loading your apps", Modifier.padding(PageGutter)) }
+        } else if (shown.isEmpty()) {
+            item { Muted("No app has that name.", Modifier.padding(PageGutter)) }
+        }
         itemsIndexed(shown, key = { _, app -> app.pkg }) { index, app ->
             AppRow(app, subtitle = null, modifier = Modifier.listRow(index, shown.size) { onToggle(app) }) {
                 Switch(checked = app.pkg in selected, onCheckedChange = null)

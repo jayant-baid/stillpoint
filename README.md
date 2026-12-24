@@ -26,11 +26,9 @@ tracking.
   today, then ask how long you want. When that time is up they ask again.
 - **Daily goal and streak:** set the most time you want in apps each day, and see how many days in a
   row you've met it, with the last 7 days listed.
-- **Adult site blocking, no VPN and no DNS changes:** Chrome, Edge and Brave are given a built-in list
-  of adult sites to refuse, through their own enterprise policies, and Google SafeSearch is turned on.
-  The check happens inside the browser, so nothing slows down and browser settings stay open. It needs
-  the Device Owner lock. Switching it off takes 48 hours: you ask, it stays on until then, and one tap
-  keeps it on if you change your mind.
+- **Adult site blocking:** adult sites and searches close as soon as they open in Chrome, Edge, Brave or
+  JioSphere. Stillpoint reads the address bar and checks it against a list on the phone. No VPN, no DNS
+  changes and no computer. Switching it off takes 48 hours, and one tap keeps it on if you change your mind.
 - **Hard to switch off on impulse:** turning all grayscale off takes a maths puzzle. Switching one app
   off asks whether to pause it for a few minutes, after which it comes back by itself, or, after a puzzle, for good.
 - **Your own reset time:** limits reset at midnight by default, or any minute you choose. With a
@@ -38,8 +36,8 @@ tracking.
 - **Optional lock:** while it's on, limits can only be made stricter, and once one runs out it can't be
   changed or removed until limits reset.
   Switching the lock off takes a maths puzzle.
-- **Works alongside UPI apps:** Stillpoint doesn't use an accessibility service, which is the
-  permission that made Paytm refuse to run in earlier testing.
+- **Works alongside UPI apps:** everything except adult site blocking runs without accessibility access,
+  the permission that made Paytm refuse to run in earlier testing.
 
 Inspired by [Mindful](https://github.com/akaMrNagar/Mindful). Stillpoint is a separate app with its
 own code, and isn't affiliated with that project.
@@ -79,35 +77,6 @@ this needs a computer with [adb](https://developer.android.com/tools/releases/pl
 
 3. Turn Developer options off, then check that the steps in the Settings tab still say Done.
 
-### Optional: the Device Owner lock, for adult site blocking
-
-Only a Device Owner can give browsers a list of sites to refuse. Android allows setting one up only
-over USB, and only while the phone has no accounts:
-
-1. In **Settings > Accounts**, remove every account for now: Google, WhatsApp, your phone maker's and
-   any others. Turn off **App cloner** / **Parallel apps** / **Dual apps** too, since they add a second
-   user. Nothing is deleted from the accounts themselves.
-2. With USB debugging on, run:
-
-   ```bash
-   adb shell dpm set-device-owner com.stillpoint.app/com.stillpoint.app.service.OwnerReceiver
-   ```
-
-3. When it prints `Success`, add your accounts back.
-4. Switch on **Block adult sites** in Protect. In Chrome, open `chrome://policy` and check that
-   `URLBlocklist` is listed.
-
-While adult sites are blocked, Stillpoint:
-
-- gives Chrome, Edge and Brave the policies `URLBlocklist` and `ForceGoogleSafeSearch`
-- hides other browsers, such as Firefox, that ignore those policies (their data stays)
-- locks the date and time, so the 48-hour wait can't be skipped by moving the clock. Automatic time
-  keeps working, but you can't change the time zone by hand while blocking is on
-
-When blocking switches off, after its 48 hours, all of that is taken back at once. As long as Stillpoint is Device
-Owner it can't be uninstalled, whether blocking is on or off. To uninstall, switch blocking
-off, then tap **Device Owner lock > Stop being Device Owner** in Settings.
-
 ## Permissions and privacy
 
 This app asks for trust, so here is exactly what it does with it.
@@ -117,14 +86,15 @@ This app asks for trust, so here is exactly what it does with it.
 | Usage access (`PACKAGE_USAGE_STATS`) | Shows which app is in front, about once a second, so it can count time and apply your rules | Reveals which apps you open and when, but not what's inside them |
 | Display over other apps (`SYSTEM_ALERT_WINDOW`) | Lets the stop screen cover an app whose limit has run out | Used only for Stillpoint's own stop screen |
 | `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE`, `RECEIVE_BOOT_COMPLETED` | Keep counting running, including after a restart | The restart receiver does nothing except start the counting service |
-| Device Owner (optional, set up over USB) | Gives browsers the list of blocked sites and the SafeSearch policy, locks date settings, and prevents uninstalling while it is Device Owner | Only the locks in [`DeviceOwner`](app/src/main/java/com/stillpoint/app/service/DeviceOwner.kt), all taken back when blocking is switched off. Can be given up from inside the app |
+| Accessibility (optional) | Closes adult sites | Limited to four browsers in [`site_block_service.xml`](app/src/main/res/xml/site_block_service.xml), and to their address bar in [`SiteBlockService`](app/src/main/java/com/stillpoint/app/service/SiteBlockService.kt) |
 | `WRITE_SECURE_SETTINGS` (optional) | Switches Android's colour filter | Powerful in general, but the code writes only the colour filter settings, in [`GrayscaleController`](app/src/main/java/com/stillpoint/app/service/GrayscaleController.kt), and, once after updating from a version before 0.12, puts your own Private DNS setting back, in [`PrivateDnsCleanup`](app/src/main/java/com/stillpoint/app/service/PrivateDnsCleanup.kt) |
 | `QUERY_ALL_PACKAGES` | Lists your apps so you can pick them | Stays on the phone |
 
 - **No internet access at all.** Stillpoint can't send anything anywhere. There's no analytics, no
   accounts and no ads.
 - **No VPN.** Nothing goes through Stillpoint, so no app sees a VPN.
-- **No accessibility service.** It can't read your screen, what you type or your messages.
+- **Accessibility only for adult sites, and only if you turn it on.** Android tells the service about those
+  four browsers and no other app. It reads the address bar, not the page or what you type.
 - **Your data stays on the phone.** Limits and usage are stored only in the app's private storage,
   and are excluded from cloud backup and device transfer.
 - **Almost nothing to call into.** Other apps can open the launcher screen and nothing else. The
@@ -144,11 +114,11 @@ adb shell pm revoke com.stillpoint.app android.permission.WRITE_SECURE_SETTINGS
 - A blocked app or a grayscale change can take about a second to apply after you switch apps.
 - This is a tool for self-control, not a parental control. Removing Usage access stops all limits,
   even with the lock on.
-- Adult site blocking covers a fixed list of well-known sites in Chrome, Edge and Brave. A site that
-  isn't on the list opens, and so does anything inside other apps.
-- A blocked site shows the browser's own "blocked by your administrator" page.
-- Updating from a version before 0.12 puts your own Private DNS setting back. If blocking was on, it
-  does nothing until the Device Owner lock is set up, and Protect says so.
+- Adult site blocking covers a list of well-known sites, names that give a site away, and searches. A site
+  it doesn't recognise opens, and so does anything inside other apps. Browsers it can't read stay closed
+  while it's on. Turning accessibility access off in Android's settings stops it.
+- Before 0.13 this needed Device Owner. Updating puts back everything that changed, including your own
+  Private DNS setting, and Stillpoint stops being Device Owner.
 - Streaks need Stillpoint running each day. A day with no record ends one.
 - Changing the reset time keeps time already used, and it can't be changed while the lock is on.
 - If you already use Android's colour correction, your setting is saved and put back when a grayscale

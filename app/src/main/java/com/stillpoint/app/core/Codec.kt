@@ -34,10 +34,10 @@ object Codec {
                     put("start", schedule.startMinute)
                     put("end", schedule.endMinute)
                     put("days", JSONArray(schedule.days.toList()))
+                    put("endedAt", schedule.endedAt)
                 })
             }
         })
-        put("focusEndedAt", config.focusEndedAt)
         put("pauseApps", JSONArray(config.pauseApps.toList()))
         put("dailyGoalMinutes", config.dailyGoalMinutes)
         put("goalSince", config.goalSince)
@@ -68,9 +68,7 @@ object Codec {
             // Absent in settings saved by version 0.1.
             lockExhausted = json.optBoolean("lockExhausted", false),
             resetMinute = json.optInt("resetMinute", 0),
-            // Absent in settings saved before version 0.5.
             blockAdultSites = json.optBoolean("blockAdultSites", false),
-            // Absent in settings saved before version 0.8.
             adultOffAt = json.optLong("adultOffAt", 0L),
             focusApps = json.optJSONArray("focusApps")?.toStringSet().orEmpty(),
             focusUntil = json.optLong("focusUntil", 0L),
@@ -83,10 +81,11 @@ object Codec {
                     name = schedule.getString("name"),
                     startMinute = schedule.getInt("start"),
                     endMinute = schedule.getInt("end"),
+                    // Versions before 0.13 kept one time for every schedule.
+                    endedAt = schedule.optLong("endedAt", json.optLong("focusEndedAt", 0L)),
                     days = List(days.length()) { days.getInt(it) }.toSet(),
                 )
             },
-            focusEndedAt = json.optLong("focusEndedAt", 0L),
             pauseApps = json.optJSONArray("pauseApps")?.toStringSet().orEmpty(),
             dailyGoalMinutes = json.optInt("dailyGoalMinutes", 0),
             goalSince = json.optString("goalSince", ""),

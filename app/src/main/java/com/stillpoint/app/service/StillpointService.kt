@@ -27,6 +27,8 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.stillpoint.app.MainActivity
 import com.stillpoint.app.R
+import com.stillpoint.app.core.AdultFilter
+import com.stillpoint.app.core.BlockReason
 import com.stillpoint.app.core.FocusEngine
 import com.stillpoint.app.core.LimitEngine
 import com.stillpoint.app.core.formatResetTime
@@ -49,6 +51,8 @@ class StillpointService : Service() {
     private lateinit var grayscale: GrayscaleController
     private val overlay by lazy { StopOverlay(this) }
     private var exempt: Set<String> = emptySet()
+    /** Browsers that stay closed while adult sites are blocked, because their address bar can't be read. */
+    private var unreadable: Set<String> = emptySet()
 
     private var foreground: String? = null
     private var lastEventQuery = 0L
@@ -63,7 +67,6 @@ class StillpointService : Service() {
             accrue()
             Store.endPauses()
             Store.endAdultBlockIfDue()
-            DeviceOwner.sync(this@StillpointService, Store.config.value.blockAdultSites)
             apply()
             val now = SystemClock.elapsedRealtime()
             if (now - lastRefresh >= REFRESH_INTERVAL_MS) {
@@ -88,6 +91,7 @@ class StillpointService : Service() {
                 apply()
             } else {
                 exempt = Apps.exemptPackages(this@StillpointService)
+                unreadable = Browsers.installed(this@StillpointService) - AdultFilter.readableBrowsers
                 lastAccrual = SystemClock.elapsedRealtime()
                 startTicking()
             }
@@ -101,8 +105,10 @@ class StillpointService : Service() {
         Store.init(this)
         grayscale = GrayscaleController(this)
         exempt = Apps.exemptPackages(this)
-        DeviceOwner.sync(this, Store.config.value.blockAdultSites)
+        unreadable = Browsers.installed(this) - AdultFilter.readableBrowsers
+        OldDeviceOwner.release(this)
         PrivateDnsCleanup.run(this)
+        SystemUsage.expire()
         ServiceCompat.startForeground(
             this,
             NOTIFICATION_ID,
@@ -122,6 +128,15 @@ class StillpointService : Service() {
         ContextCompat.registerReceiver(this, screenReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
 
         scope.launch { Store.config.collect { apply() } }
+        scope.launch {
+            BlockGate.closedSite.collect { site ->
+                if (site == null) return@collect
+                // Known sooner here than from the usage record.
+                accrue()
+                foreground = site.pkg
+                apply()
+            }
+        }
         scope.launch { BlockGate.current.collect { if (it == null) overlay.hide() } }
         lastEventQuery = System.currentTimeMillis() - STARTUP_LOOKBACK_MS
         lastAccrual = SystemClock.elapsedRealtime()
@@ -137,6 +152,7 @@ class StillpointService : Service() {
         unregisterReceiver(screenReceiver)
         accrue()
         Store.saveUsage()
+        BlockGate.closedSite.value = null
         BlockGate.current.value = null
         overlay.hide()
         grayscale.set(false)
@@ -217,6 +233,7 @@ class StillpointService : Service() {
 
     private fun apply() {
         if (!isUnlockedAndOn()) {
+            BlockGate.closedSite.value = null
             BlockGate.current.value = null
             grayscale.set(false)
             return
@@ -235,7 +252,18 @@ class StillpointService : Service() {
             Store.opensToday(),
         )
         grayscale.set(decision.grayscale)
+        val site = BlockGate.closedSite.value
+        // Going back from a browser's only page closes the browser. The stop page stays even so.
+        if (site != null && site.pkg != pkg && !BlockGate.screenShowing && !overlay.isShowing &&
+            SystemClock.elapsedRealtime() - site.at > SITE_SETTLE_MS
+        ) {
+            BlockGate.closedSite.value = null
+        }
         val block = decision.block
+            ?: BlockReason.AdultSite.takeIf { BlockGate.closedSite.value != null }
+            ?: BlockReason.UnreadableBrowser.takeIf {
+                config.blockAdultSites && pkg in unreadable && pkg !in exempt && hasSiteAccess(this)
+            }
         if (block != null && pkg != null && Settings.canDrawOverlays(this)) {
             // The same stop page keeps its start, so its countdown isn't set back every second.
             val shown = BlockGate.current.value?.takeIf { it.pkg == pkg && it.reason == block }
@@ -288,19 +316,19 @@ class StillpointService : Service() {
         private const val NOTIFICATION_ID = 1
         private const val TICK_MS = 1_000L
         private const val SAVE_INTERVAL_MS = 15_000L
-        // How often Android's own usage record is read, to fill in what counting missed.
+        // How often to ask whether Android's own usage record needs reading again.
         private const val REFRESH_INTERVAL_MS = 60_000L
         // Long enough to find an app that was opened hours ago and has been in front ever since.
         private const val STARTUP_LOOKBACK_MS = 12 * 60 * 60 * 1_000L
         private const val QUERY_OVERLAP_MS = 2_000L
+        private const val SITE_SETTLE_MS = 2_000L
         private const val SCREEN_RETRY_MS = 2_000L
         // A tick can run late, but a long gap means the device was asleep rather than in use.
         private const val MAX_ACCRUAL_MS = 5_000L
 
         fun start(context: Context) {
             Store.init(context)
-            // Keeping the adult site block in place doesn't need usage access, but counting time does.
-            if (!hasUsageAccess(context) && !Store.config.value.blockAdultSites) return
+            if (!hasUsageAccess(context)) return
             try {
                 ContextCompat.startForegroundService(
                     context,
