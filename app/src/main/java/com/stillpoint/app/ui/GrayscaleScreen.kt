@@ -25,7 +25,13 @@ import com.stillpoint.app.data.Store
 import kotlinx.coroutines.delay
 
 @Composable
-fun GrayscaleScreen(apps: List<InstalledApp>?, config: Config, onBack: () -> Unit) {
+fun GrayscaleScreen(
+    apps: List<InstalledApp>?,
+    config: Config,
+    needsAccess: Boolean,
+    onOpenAccess: () -> Unit,
+    onBack: () -> Unit,
+) {
     var query by remember { mutableStateOf("") }
     var solving by remember { mutableStateOf(false) }
     var pausing by remember { mutableStateOf<InstalledApp?>(null) }
@@ -45,6 +51,9 @@ fun GrayscaleScreen(apps: List<InstalledApp>?, config: Config, onBack: () -> Uni
 
     LazyColumn(Modifier.fillMaxSize()) {
         item { PageHeader("Grayscale", onBack = onBack) }
+        if (needsAccess) {
+            item { LinkCard("Allow grayscale", "Apps stay in colour until you do. $GRAYSCALE_ACCESS", onOpenAccess) }
+        }
         item {
             val count = config.grayscaleApps.count { config.isGrayApp(it, now) }
             SwitchCard(

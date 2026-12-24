@@ -40,6 +40,7 @@ data class SetupState(
     val usageAccess: Boolean,
     val canShowStopScreen: Boolean,
     val grayscaleAllowed: Boolean,
+    val grayscaleNeedsComputer: Boolean,
     val developerOptionsOn: Boolean,
 ) {
     val stepsLeft: Int
@@ -51,6 +52,10 @@ private const val RESET_STEP = 15
 private const val MINUTES_PER_DAY = 24 * 60
 private val ResetPresets = listOf(0, 4 * 60, 6 * 60, 8 * 60)
 
+/** Android files this under a name that sounds like something else, so it needs explaining. */
+const val GRAYSCALE_ACCESS =
+    "Android calls this Do Not Disturb access. Stillpoint uses it only to turn the screen gray. Your notifications and calls aren't affected."
+
 const val GRANT_COMMAND =
     "adb shell pm grant com.stillpoint.app android.permission.WRITE_SECURE_SETTINGS"
 
@@ -61,6 +66,7 @@ fun SettingsScreen(
     versionName: String,
     onOpenUsageAccess: () -> Unit,
     onOpenDisplayOver: () -> Unit,
+    onOpenGrayscaleAccess: () -> Unit,
     onOpenDeveloperOptions: () -> Unit,
     onCopyCommand: () -> Unit,
     onBack: () -> Unit,
@@ -101,16 +107,24 @@ fun SettingsScreen(
                     number = 3,
                     title = "Grayscale (optional)",
                     done = setup.grayscaleAllowed,
-                    body = "Only for grayscale. Android only gives this over USB, once. On OnePlus, Oppo and Realme, first turn on Disable permission monitoring in Developer options and restart. Then run this on a computer:",
+                    body = if (setup.grayscaleNeedsComputer) {
+                        "Only for grayscale. Before Android 15, it's only given over USB, once. On OnePlus, Oppo and Realme, first turn on Disable permission monitoring in Developer options and restart. Then run this on a computer:"
+                    } else {
+                        GRAYSCALE_ACCESS
+                    },
                 ) {
-                    Text(
-                        GRANT_COMMAND,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 11.sp,
-                        modifier = Modifier.padding(top = 8.dp),
-                    )
-                    TextAction("Copy command", onCopyCommand)
+                    if (setup.grayscaleNeedsComputer) {
+                        Text(
+                            GRANT_COMMAND,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 11.sp,
+                            modifier = Modifier.padding(top = 8.dp),
+                        )
+                        TextAction("Copy command", onCopyCommand)
+                    } else {
+                        TextAction("Allow grayscale", onOpenGrayscaleAccess)
+                    }
                 }
             }
             item {
@@ -167,7 +181,7 @@ fun SettingsScreen(
                 Fact("No internet access", "Stillpoint can't go online at all, and sends nothing.")
                 Fact("Stays on this phone", "Your limits and usage are stored only in this app, and are left out of backups.")
                 Fact("Accessibility access, only for adult sites", "Optional. It reads the address bar in Chrome, Edge, Brave and JioSphere, and nothing else: not the page, what you type, or any other app.")
-                Fact("One system setting", "The optional permission is used only for the colour filter. After an update from an older version, it also puts your own Private DNS setting back, once.")
+                Fact("Grayscale changes only the colour", "It uses Do Not Disturb access, or on older phones a permission given by computer. Notifications stay as they are.")
                 Fact("No VPN and no DNS changes", "Your connection isn't touched.")
                 Fact("Easy to remove", "Uninstalling removes Stillpoint's permissions and data.")
             }

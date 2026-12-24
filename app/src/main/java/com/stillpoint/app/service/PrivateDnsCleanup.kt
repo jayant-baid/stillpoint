@@ -24,7 +24,7 @@ object PrivateDnsCleanup {
         try {
             if (OldDnsFilter.isOurs(read(context))) {
                 val saved = PrivateDns(prefs.getString(KEY_SAVED_MODE, null), prefs.getString(KEY_SAVED_HOST, null))
-                if (GrayscaleController.isPermitted(context)) {
+                if (canWriteSettings(context)) {
                     write(context, OldDnsFilter.restored(saved))
                 } else {
                     OldDeviceOwner.setAutomaticDns(context)

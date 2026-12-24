@@ -104,6 +104,7 @@ private fun readSetup(context: Context) = SetupState(
     usageAccess = hasUsageAccess(context),
     canShowStopScreen = Settings.canDrawOverlays(context),
     grayscaleAllowed = GrayscaleController.isPermitted(context),
+    grayscaleNeedsComputer = !GrayscaleController.hasModes,
     developerOptionsOn = Settings.Global.getInt(
         context.contentResolver,
         Settings.Global.DEVELOPMENT_SETTINGS_ENABLED,
@@ -169,7 +170,7 @@ private fun Root(startTab: Tab) {
         val nudge = when {
             page == Page.Settings || page == Page.Setup -> null
             !setup.usageAccess || !setup.canShowStopScreen -> "Limits and grayscale are off. Finish setup"
-            page == Page.Grayscale && !setup.grayscaleAllowed -> "Grayscale needs one more step"
+            page == Page.Grayscale && !setup.grayscaleAllowed && setup.grayscaleNeedsComputer -> "Grayscale needs one more step"
             else -> null
         }
         if (nudge != null) SetupNudge(nudge, onClick = { page = Page.Setup })
@@ -216,7 +217,13 @@ private fun Root(startTab: Tab) {
                         onOpenGrayscale = { page = Page.Grayscale },
                     )
                 }
-                Page.Grayscale -> GrayscaleScreen(apps, config, onBack = { page = null })
+                Page.Grayscale -> GrayscaleScreen(
+                    apps,
+                    config,
+                    needsAccess = !setup.grayscaleAllowed && !setup.grayscaleNeedsComputer,
+                    onOpenAccess = { GrayscaleController.openAccessSettings(context) },
+                    onBack = { page = null },
+                )
                 Page.FocusApps -> FocusAppsScreen(apps, config, onBack = { page = null })
                 Page.PauseApps -> PauseAppsScreen(apps, config, onBack = { page = null })
                 Page.Settings, Page.Setup -> SettingsScreen(
@@ -237,6 +244,7 @@ private fun Root(startTab: Tab) {
                             ),
                         )
                     },
+                    onOpenGrayscaleAccess = { GrayscaleController.openAccessSettings(context) },
                     onOpenDeveloperOptions = {
                         context.startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))
                     },

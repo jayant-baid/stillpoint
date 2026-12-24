@@ -17,12 +17,14 @@ This app holds powerful permissions, so these aren't up for negotiation in a pul
    that permission as a fraud risk, and Paytm refused to run alongside it.
 3. **`WRITE_SECURE_SETTINGS` is used only for the colour filter,** and once to undo the Private DNS
    change that versions before 0.12 made.
-4. **No Device Owner.** `OldDeviceOwner` is only there to step down on phones where a version before
+4. **Do Not Disturb access only takes the colour away.** `GrayscaleMode` must never silence a
+   notification.
+5. **No Device Owner.** `OldDeviceOwner` is only there to step down on phones where a version before
    0.13 was set up as one.
-5. **Nothing new is exported** without a clear reason explained in the pull request.
-6. **No hiding from other apps' security checks.** If a payment app objects to Stillpoint, the fix
+6. **Nothing new is exported** without a clear reason explained in the pull request.
+7. **No hiding from other apps' security checks.** If a payment app objects to Stillpoint, the fix
    is to need less access, never to disguise it.
-7. **New permissions and dependencies need a justification** in the pull request. Fewer is better.
+8. **New permissions and dependencies need a justification** in the pull request. Fewer is better.
 
 ## Building and testing
 
@@ -33,7 +35,7 @@ Requires JDK 17 and the Android SDK (platform 35). You don't need a signing key.
 ```
 
 Then install the debug build. It can't be installed over a release build, so uninstall that first.
-Installing also needs the grant from the README if you're testing grayscale.
+On phones older than Android 15, testing grayscale also needs the grant from the README.
 
 ```bash
 adb install -r app/build/outputs/apk/debug/app-debug.apk
@@ -62,7 +64,8 @@ and avoid decorative animation.
 ## Testing pitfalls
 
 - **Screenshots don't show the grayscale filter.** Check it by eye, or read
-  `adb shell settings get secure accessibility_display_daltonizer_enabled`.
+  `adb shell settings get secure accessibility_display_daltonizer_enabled`. With Do Not Disturb access
+  instead, look at `Global saturation` in `adb shell dumpsys color_display`.
 - **Try a payment app** if your change touches permissions, and say which one in your pull request.
 
 By contributing, you agree that your work is released under the [GPL-3.0](LICENSE).

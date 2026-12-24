@@ -62,7 +62,11 @@ If a permission is grayed out, go to **App info > ⋮ > Allow restricted setting
 
 ### Optional: grayscale
 
-Android doesn't let an app ask for the permission that controls the colour filter, so
+**Android 15 or newer:** open **Protect > Grayscale**, tap **Allow grayscale** and switch it on. Android
+calls it Do Not Disturb access, but notifications and calls aren't affected. No computer is needed. The
+colour fades out over about three seconds.
+
+**Older phones:** Android doesn't let an app ask for the permission that controls the colour filter, so
 this needs a computer with [adb](https://developer.android.com/tools/releases/platform-tools), once per install:
 
 1. Turn on **Developer options > USB debugging** and connect your phone.
@@ -87,7 +91,8 @@ This app asks for trust, so here is exactly what it does with it.
 | Display over other apps (`SYSTEM_ALERT_WINDOW`) | Lets the stop screen cover an app whose limit has run out | Used only for Stillpoint's own stop screen |
 | `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE`, `RECEIVE_BOOT_COMPLETED` | Keep counting running, including after a restart | The restart receiver does nothing except start the counting service |
 | Accessibility (optional) | Closes adult sites | Limited to four browsers in [`site_block_service.xml`](app/src/main/res/xml/site_block_service.xml), and to their address bar in [`SiteBlockService`](app/src/main/java/com/stillpoint/app/service/SiteBlockService.kt) |
-| `WRITE_SECURE_SETTINGS` (optional) | Switches Android's colour filter | Powerful in general, but the code writes only the colour filter settings, in [`GrayscaleController`](app/src/main/java/com/stillpoint/app/service/GrayscaleController.kt), and, once after updating from a version before 0.12, puts your own Private DNS setting back, in [`PrivateDnsCleanup`](app/src/main/java/com/stillpoint/app/service/PrivateDnsCleanup.kt) |
+| Do Not Disturb access, `ACCESS_NOTIFICATION_POLICY` (optional, Android 15 and newer) | Turns the screen gray | Used only for one mode that takes the colour away and lets every notification through, in [`GrayscaleMode`](app/src/main/java/com/stillpoint/app/service/GrayscaleMode.kt) |
+| `WRITE_SECURE_SETTINGS` (optional, for older phones) | Switches Android's colour filter | Powerful in general, but the code writes only the colour filter settings, in [`ColourFilter`](app/src/main/java/com/stillpoint/app/service/ColourFilter.kt), and, once after updating from a version before 0.12, puts your own Private DNS setting back, in [`PrivateDnsCleanup`](app/src/main/java/com/stillpoint/app/service/PrivateDnsCleanup.kt) |
 | `QUERY_ALL_PACKAGES` | Lists your apps so you can pick them | Stays on the phone |
 
 - **No internet access at all.** Stillpoint can't send anything anywhere. There's no analytics, no
@@ -101,7 +106,7 @@ This app asks for trust, so here is exactly what it does with it.
   restart receiver is exported only because Android requires it, for system broadcasts other apps
   can't send.
 
-To take the grayscale permission back without uninstalling:
+To take the computer-given grayscale permission back without uninstalling:
 
 ```bash
 adb shell pm revoke com.stillpoint.app android.permission.WRITE_SECURE_SETTINGS
@@ -123,7 +128,7 @@ adb shell pm revoke com.stillpoint.app android.permission.WRITE_SECURE_SETTINGS
 - Changing the reset time keeps time already used, and it can't be changed while the lock is on.
 - If you already use Android's colour correction, your setting is saved and put back when a grayscale
   app closes.
-- If you uninstall while the screen is gray, turn it off in **Settings > Accessibility > Colour
+- On phones older than Android 15, if you uninstall while the screen is gray, turn it off in **Settings > Accessibility > Colour
   correction**.
 - If limits stop counting after a while, your phone's battery manager may be stopping the app. Set
   Stillpoint's battery use to unrestricted.
