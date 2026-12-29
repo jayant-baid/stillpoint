@@ -1,0 +1,6 @@
+Closes ways around your own rules:
+- Floating windows, split screen and small video players count, turn gray and get blocked too
+- Changing the phone's clock no longer ends a wait, a focus session or the day
+- A newly installed browser is noticed when it opens
+- Each app's grayscale has two free pauses a day, up to 30 minutes. Others take a puzzle
+- Loosening a limit that has run out takes a puzzle
