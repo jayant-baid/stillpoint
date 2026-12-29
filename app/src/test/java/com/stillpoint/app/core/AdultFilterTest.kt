@@ -80,13 +80,15 @@ class AdultFilterTest {
     @Test
     fun `access follows browsers, once it was switched on by hand`() {
         val on = Config(blockAdultSites = true, adultBlockReady = true)
-        assertEquals(true, on.wantsSiteAccess("com.brave.browser"))
-        assertEquals(false, on.wantsSiteAccess("com.csam.icici.bank.imobile"))
-        assertEquals(false, on.wantsSiteAccess(null))
-        assertNull("left alone where it's switched on", on.wantsSiteAccess("com.android.settings", fromStillpoint = true))
-        assertEquals("a payment app's fingerprint check", false, on.wantsSiteAccess("com.android.settings"))
-        assertNull(on.copy(adultBlockReady = false).wantsSiteAccess("com.brave.browser"))
-        assertNull(on.withoutAdultBlock().wantsSiteAccess("com.brave.browser"))
+        assertEquals(true, on.wantsSiteAccess(listOf("com.brave.browser")))
+        assertEquals(false, on.wantsSiteAccess(listOf("com.csam.icici.bank.imobile")))
+        assertEquals(false, on.wantsSiteAccess(emptyList()))
+        assertNull("left alone where it's switched on", on.wantsSiteAccess(listOf("com.android.settings"), fromStillpoint = true))
+        assertEquals("a payment app's fingerprint check", false, on.wantsSiteAccess(listOf("com.android.settings")))
+        val floating = listOf("com.android.launcher", "com.brave.browser")
+        assertEquals("a browser in a floating window", true, on.wantsSiteAccess(floating))
+        assertNull(on.copy(adultBlockReady = false).wantsSiteAccess(listOf("com.brave.browser")))
+        assertNull(on.withoutAdultBlock().wantsSiteAccess(listOf("com.brave.browser")))
     }
 
     @Test

@@ -3,6 +3,14 @@ package com.stillpoint.app.core
 const val MIN_PAUSE_MINUTES = 1
 const val MAX_PAUSE_MINUTES = 240
 
+/** Short pauses of an app that need no puzzle, each day. */
+const val FREE_PAUSES = 2
+const val FREE_PAUSE_MINUTES = 30
+
+/** Whether a pause can start right away, after [pausesToday] of the same app. Any other takes a puzzle. */
+fun isPauseFree(minutes: Int, pausesToday: Int): Boolean =
+    minutes <= FREE_PAUSE_MINUTES && pausesToday < FREE_PAUSES
+
 /** When a pause for [pkg] ends, or null if its grayscale isn't paused right now. */
 fun Config.pausedUntil(pkg: String, nowMs: Long): Long? =
     grayscalePauses[pkg]?.takeIf { isPauseActive(it, nowMs) }

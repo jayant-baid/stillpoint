@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.stillpoint.app.R
 import com.stillpoint.app.core.Config
+import com.stillpoint.app.core.LimitEngine
 import com.stillpoint.app.core.formatResetTime
 import com.stillpoint.app.data.Store
 import kotlin.math.roundToInt
@@ -74,6 +75,8 @@ fun SettingsScreen(
     showSetup: Boolean,
 ) {
     var pickingReset by remember { mutableStateOf(false) }
+    // Moving the reset closer would give a used-up limit its time back, so that takes a puzzle.
+    var earningReset by remember { mutableStateOf<Int?>(null) }
     // Starts open only when sent here to finish it, or while limits can't work yet.
     var setupOpen by rememberSaveable { mutableStateOf(showSetup || !setup.usageAccess || !setup.canShowStopScreen) }
     LazyColumn(Modifier.fillMaxSize()) {
@@ -181,7 +184,7 @@ fun SettingsScreen(
             Column(Modifier.card().fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp)) {
                 Fact("No internet access", "Stillpoint can't go online at all, and sends nothing.")
                 Fact("Stays on this phone", "Your limits and usage are stored only in this app, and are left out of backups.")
-                Fact("Accessibility access, only for adult sites", "Optional. It reads the address bar in Chrome, Edge, Brave and JioSphere, and nothing else: not the page, what you type, or any other app.")
+                Fact("Accessibility access, only for adult sites", "Optional. It reads the address bar in Chrome, Edge, Brave and JioSphere: not the page, what you type, or what is in any other app. To find a browser in a floating window, it sees which app each open window belongs to.")
                 Fact("Grayscale changes only the colour", "It uses Do Not Disturb access, or on older phones a permission given by computer. Notifications stay as they are.")
                 Fact("No VPN and no DNS changes", "Your connection isn't touched.")
                 Fact("Easy to remove", "Uninstalling removes Stillpoint's permissions and data.")
@@ -196,9 +199,24 @@ fun SettingsScreen(
             current = config.resetMinute,
             onDismiss = { pickingReset = false },
             onSave = {
-                Store.setResetMinute(it)
+                if (it != config.resetMinute && LimitEngine.anyUsedUp(config, Store.usageToday())) {
+                    earningReset = it
+                } else {
+                    Store.setResetMinute(it)
+                }
                 pickingReset = false
             },
+        )
+    }
+    earningReset?.takeIf { !config.lockExhausted }?.let { minute ->
+        PuzzleDialog(
+            title = "A limit has run out. Change when limits reset?",
+            keepLabel = "Keep ${formatResetTime(config.resetMinute)}",
+            onSolved = {
+                Store.setResetMinute(minute)
+                earningReset = null
+            },
+            onDismiss = { earningReset = null },
         )
     }
 }

@@ -152,6 +152,36 @@ private fun AppLimits(apps: List<InstalledApp>?, config: Config, usage: Map<Stri
 /** The sheet for one app's limit, saving whatever is chosen. */
 @Composable
 fun EditLimit(app: InstalledApp, config: Config, usage: Map<String, Long>, onDone: () -> Unit) {
+    // Waits for a puzzle when the limit has already run out.
+    var solving by remember { mutableStateOf<(() -> Unit)?>(null) }
+    // Checked again against the latest state: the limit can run out while the sheet is open.
+    val save = { minutes: Int ->
+        Store.updateConfig {
+            if (LimitEngine.canSetAppLimit(app.pkg, minutes, it, Store.usageToday())) {
+                it.copy(appLimits = it.appLimits + (app.pkg to minutes))
+            } else {
+                it
+            }
+        }
+        onDone()
+    }
+    val remove = {
+        Store.updateConfig { if (it.lockExhausted) it else it.copy(appLimits = it.appLimits - app.pkg) }
+        onDone()
+    }
+    fun change(minutes: Int?) {
+        val apply = { if (minutes == null) remove() else save(minutes) }
+        if (LimitEngine.loosensUsedUp(app.pkg, minutes, config, Store.usageToday())) solving = apply else apply()
+    }
+    solving?.let {
+        PuzzleDialog(
+            title = "Give ${app.label} more time?",
+            keepLabel = "Keep the limit",
+            onSolved = it,
+            onDismiss = onDone,
+        )
+        return
+    }
     LimitSheet(
         app = app,
         current = config.appLimits[app.pkg],
@@ -160,21 +190,8 @@ fun EditLimit(app: InstalledApp, config: Config, usage: Map<String, Long>, onDon
         locked = LimitEngine.isAppLocked(app.pkg, config, usage),
         resetLabel = formatResetTime(config.resetMinute),
         onDismiss = onDone,
-        // Checked again against the latest state: the limit can run out while the sheet is open.
-        onSave = { minutes ->
-            Store.updateConfig {
-                if (LimitEngine.canSetAppLimit(app.pkg, minutes, it, Store.usageToday())) {
-                    it.copy(appLimits = it.appLimits + (app.pkg to minutes))
-                } else {
-                    it
-                }
-            }
-            onDone()
-        },
-        onRemove = {
-            Store.updateConfig { if (it.lockExhausted) it else it.copy(appLimits = it.appLimits - app.pkg) }
-            onDone()
-        },
+        onSave = { change(it) },
+        onRemove = { change(null) },
     )
 }
 

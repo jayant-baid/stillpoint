@@ -25,7 +25,7 @@ object SystemUsage {
     // Android's event numbers. Some have no named constant on older versions this app supports.
     private const val ACTIVITY_RESUMED = 1
     private const val ACTIVITY_PAUSED = 2
-    private const val SCREEN_NON_INTERACTIVE = 16
+    const val SCREEN_NON_INTERACTIVE = 16
     private const val KEYGUARD_SHOWN = 17
     private const val ACTIVITY_STOPPED = 23
     private const val DEVICE_SHUTDOWN = 26
@@ -57,7 +57,8 @@ object SystemUsage {
     /** Reads the record and adds what Stillpoint missed to today's usage, unless that was just done. */
     @Synchronized
     fun refresh(context: Context) {
-        if (!hasUsageAccess(context)) return
+        // With the clock set wrong, the record would put other days' time into today.
+        if (!hasUsageAccess(context) || Store.isPhoneClockWrong()) return
         val day = Store.today()
         val from = Store.dayStartMs()
         val now = System.currentTimeMillis()
@@ -89,6 +90,18 @@ object SystemUsage {
         }
     }
 
+    /** What [event] says about the apps on screen, or null if nothing. */
+    fun appEvent(event: UsageEvents.Event): AppEvent? {
+        val kind = when (event.eventType) {
+            ACTIVITY_RESUMED -> AppEvent.Kind.Resumed
+            ACTIVITY_PAUSED -> AppEvent.Kind.Paused
+            ACTIVITY_STOPPED -> AppEvent.Kind.Stopped
+            SCREEN_NON_INTERACTIVE, KEYGUARD_SHOWN, DEVICE_SHUTDOWN, DEVICE_STARTUP -> AppEvent.Kind.AllClosed
+            else -> return null
+        }
+        return AppEvent(event.timeStamp, kind, event.packageName.orEmpty(), event.className.orEmpty())
+    }
+
     private fun read(context: Context, from: Long, to: Long, exempt: Set<String>): Map<String, Long> {
         // Null until the phone is first unlocked after a restart.
         val events = context.getSystemService(UsageStatsManager::class.java)
@@ -97,16 +110,10 @@ object SystemUsage {
         val event = UsageEvents.Event()
         while (events.hasNextEvent()) {
             events.getNextEvent(event)
-            val kind = when (event.eventType) {
-                ACTIVITY_RESUMED -> AppEvent.Kind.Resumed
-                ACTIVITY_PAUSED, ACTIVITY_STOPPED -> AppEvent.Kind.Paused
-                SCREEN_NON_INTERACTIVE, KEYGUARD_SHOWN, DEVICE_SHUTDOWN, DEVICE_STARTUP -> AppEvent.Kind.AllClosed
-                else -> continue
-            }
-            val pkg = event.packageName.orEmpty()
+            val read = appEvent(event) ?: continue
             // The home screen, the system UI and Stillpoint itself are never counted.
-            if (kind != AppEvent.Kind.AllClosed && pkg in exempt) continue
-            list += AppEvent(event.timeStamp, kind, pkg, event.className.orEmpty())
+            if (read.kind != AppEvent.Kind.AllClosed && read.pkg in exempt) continue
+            list += read
         }
         return UsageReplay.foregroundMs(list, from, to)
     }

@@ -14,6 +14,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.media.AudioManager
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -30,6 +31,7 @@ import com.stillpoint.app.R
 import com.stillpoint.app.core.BlockReason
 import com.stillpoint.app.core.FocusEngine
 import com.stillpoint.app.core.LimitEngine
+import com.stillpoint.app.core.OpenScreens
 import com.stillpoint.app.core.browserBlock
 import com.stillpoint.app.core.formatResetTime
 import com.stillpoint.app.core.wantsSiteAccess
@@ -42,9 +44,10 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 
 /**
- * Finds the foreground app from Usage Access, counts its time, and applies the block and grayscale
- * rules to it. It deliberately doesn't use an accessibility service: banking and UPI apps treat that
- * permission as a fraud risk and refuse to run alongside it.
+ * Finds the apps on screen from Usage Access, counts their time, and applies the block and grayscale
+ * rules to each, floating windows, split screens and small video players included. It deliberately doesn't use an
+ * accessibility service: banking and UPI apps treat that permission as a fraud risk and refuse to run
+ * alongside it.
  */
 class StillpointService : Service() {
     private val handler = Handler(Looper.getMainLooper())
@@ -53,10 +56,13 @@ class StillpointService : Service() {
     private val overlay by lazy { StopOverlay(this) }
     private var exempt: Set<String> = emptySet()
     private var browsers: Set<String> = emptySet()
+    /** Apps opened since those two were read. One that wasn't could be a browser installed just now. */
+    private val seen = mutableSetOf<String>()
     /** Since when the site checker has been asked for without having started, or 0. */
     private var startingSince = 0L
 
-    private var foreground: String? = null
+    private val screens = OpenScreens(reportsStops = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
+    private var front: String? = null
     private var previous: String? = null
     private var lastEventQuery = 0L
     private var lastAccrual = 0L
@@ -66,7 +72,7 @@ class StillpointService : Service() {
 
     private val tick = object : Runnable {
         override fun run() {
-            detectForeground()
+            detectApps()
             accrue()
             Store.endPauses()
             Store.endAdultBlockIfDue()
@@ -93,8 +99,8 @@ class StillpointService : Service() {
                 handler.removeCallbacks(tick)
                 apply()
             } else {
-                exempt = Apps.exemptPackages(this@StillpointService)
-                browsers = Browsers.installed(this@StillpointService)
+                seen.clear()
+                readApps()
                 lastAccrual = SystemClock.elapsedRealtime()
                 startTicking()
             }
@@ -107,8 +113,7 @@ class StillpointService : Service() {
         super.onCreate()
         Store.init(this)
         grayscale = GrayscaleController(this)
-        exempt = Apps.exemptPackages(this)
-        browsers = Browsers.installed(this)
+        readApps()
         OldDeviceOwner.release(this)
         PrivateDnsCleanup.run(this)
         SystemUsage.expire()
@@ -134,9 +139,7 @@ class StillpointService : Service() {
         scope.launch {
             BlockGate.closedSite.collect { site ->
                 if (site == null) return@collect
-                // Known sooner here than from the usage record.
                 accrue()
-                foreground = site.pkg
                 apply()
             }
         }
@@ -160,6 +163,11 @@ class StillpointService : Service() {
         overlay.hide()
         grayscale.set(false)
         super.onDestroy()
+    }
+
+    private fun readApps() {
+        exempt = Apps.exemptPackages(this)
+        browsers = Browsers.installed(this)
     }
 
     private fun startTicking() {
@@ -195,11 +203,11 @@ class StillpointService : Service() {
         getSystemService(PowerManager::class.java).isInteractive &&
             !getSystemService(KeyguardManager::class.java).isKeyguardLocked
 
-    /** Reads usage events since the last check. The newest app to come to the front is current. */
-    @Suppress("DEPRECATION") // MOVE_TO_FOREGROUND is the same event as ACTIVITY_RESUMED, on all versions.
-    private fun detectForeground() {
+    /** Reads usage events since the last check, to know which apps are on screen. */
+    private fun detectApps() {
         if (!hasUsageAccess(this)) {
-            foreground = null
+            screens.clear()
+            front = null
             return
         }
         val now = System.currentTimeMillis()
@@ -208,33 +216,33 @@ class StillpointService : Service() {
         // Null until the phone is first unlocked after a restart. Asks again for the same range later.
         val events: UsageEvents = getSystemService(UsageStatsManager::class.java).queryEvents(from, now) ?: return
         lastEventQuery = now
+        accrue()
 
         val event = UsageEvents.Event()
-        var newest: String? = null
         while (events.hasNextEvent()) {
             events.getNextEvent(event)
-            if (event.eventType != UsageEvents.Event.MOVE_TO_FOREGROUND) continue
+            // The apps say for themselves when they close. If the screen comes straight back on, they don't.
+            if (event.eventType == SystemUsage.SCREEN_NON_INTERACTIVE) continue
             // Our stop screen isn't a move to another app: the blocked app is still the current one.
             if (event.className == BlockActivity::class.java.name) continue
             if (event.packageName == SYSTEM_UI) continue
-            newest = event.packageName
+            SystemUsage.appEvent(event)?.let(screens::read)
         }
-        if (newest == null) return
-        if (newest != foreground) {
-            accrue()
-            previous = foreground
+        if (screens.front != front) {
+            previous = front
+            front = screens.front
         }
-        foreground = newest
+        if (seen.addAll(screens.apps)) readApps()
     }
 
-    /** Adds the time since the last call to the foreground app. Blocked time doesn't count. */
+    /** Adds the time since the last call to every app on screen. Blocked time doesn't count. */
     private fun accrue() {
         val now = SystemClock.elapsedRealtime()
         val elapsed = now - lastAccrual
         lastAccrual = now
-        val pkg = foreground ?: return
-        if (pkg in exempt || BlockGate.current.value != null || !isUnlockedAndOn()) return
-        Store.addUsage(pkg, elapsed.coerceAtMost(MAX_ACCRUAL_MS))
+        val apps = (screens.apps + screens.small.keys).filter { it !in exempt }
+        if (apps.isEmpty() || BlockGate.current.value != null || !isUnlockedAndOn()) return
+        apps.forEach { Store.addUsage(it, elapsed.coerceAtMost(MAX_ACCRUAL_MS)) }
     }
 
     private fun apply() {
@@ -242,38 +250,43 @@ class StillpointService : Service() {
             BlockGate.closedSite.value = null
             BlockGate.current.value = null
             grayscale.set(false)
-            if (Store.config.value.wantsSiteAccess(null) != null) setSiteAccess(this, false)
+            if (Store.config.value.wantsSiteAccess(emptyList()) != null) setSiteAccess(this, false)
             return
         }
-        val pkg = foreground
         val config = Store.config.value
-        val now = System.currentTimeMillis()
-        val decision = LimitEngine.decide(
-            pkg,
-            config,
-            Store.usageToday(),
-            now,
-            exempt,
-            FocusEngine.current(config, now),
-            Store.openUntil,
-            Store.opensToday(),
-        )
-        grayscale.set(decision.grayscale)
-        config.wantsSiteAccess(pkg, fromStillpoint = previous == packageName)?.let {
+        val now = Store.now()
+        // The stop page pauses the app under it, which is still the one it's about.
+        val stopped = BlockGate.current.value?.pkg?.takeIf { BlockGate.screenShowing }
+        val apps = (screens.apps + listOfNotNull(stopped)).distinct()
+        val focus = FocusEngine.current(config, now)
+        val small = screens.small
+        // A closing app is one of these for a moment too, so only one that stays gets a stop page.
+        val phoneNow = System.currentTimeMillis()
+        val settled = small.filterValues { phoneNow - it !in 0 until SMALL_SETTLE_MS }.keys
+        val decisions = (apps + small.keys).associateWith {
+            LimitEngine.decide(it, config, Store.usageToday(), now, exempt, focus, Store.openUntil, Store.opensToday())
+        }
+        // The whole screen turns gray. Android can't do it to one window.
+        grayscale.set(decisions.values.any { it.grayscale })
+        config.wantsSiteAccess(apps, fromStillpoint = previous == packageName)?.let {
             setSiteAccess(this, it)
             if (!it) startingSince = 0L
         }
         val site = BlockGate.closedSite.value
         // Going back from a browser's only page closes the browser. The stop page stays even so.
-        if (site != null && site.pkg != pkg && !BlockGate.screenShowing && !overlay.isShowing &&
+        if (site != null && site.pkg !in apps && !BlockGate.screenShowing && !overlay.isShowing &&
             SystemClock.elapsedRealtime() - site.at > SITE_SETTLE_MS
         ) {
             BlockGate.closedSite.value = null
         }
-        val block = decision.block
-            ?: BlockReason.AdultSite.takeIf { BlockGate.closedSite.value != null }
-            ?: pkg?.takeIf { it in browsers && it !in exempt }?.let { config.browserBlock(it, canCheckSites()) }
-        if (block != null && pkg != null && Settings.canDrawOverlays(this)) {
+        val blocked = (apps + settled).firstNotNullOfOrNull { app ->
+            val reason = decisions.getValue(app).block
+                ?: BlockReason.AdultSite.takeIf { BlockGate.closedSite.value?.pkg == app }
+                ?: app.takeIf { it in browsers && it !in exempt && it in apps }?.let { config.browserBlock(it, canCheckSites()) }
+            reason?.takeUnless { mayStay(app, phoneNow) }?.let { app to it }
+        } ?: BlockGate.closedSite.value?.let { it.pkg to BlockReason.AdultSite }
+        if (blocked != null && Settings.canDrawOverlays(this)) {
+            val (pkg, block) = blocked
             // The same stop page keeps its start, so its countdown isn't set back every second.
             val shown = BlockGate.current.value?.takeIf { it.pkg == pkg && it.reason == block }
             BlockGate.current.value = BlockGate.Info(
@@ -282,11 +295,26 @@ class StillpointService : Service() {
                 block,
                 formatResetTime(config.resetMinute),
                 shown?.since ?: SystemClock.elapsedRealtime(),
+                floating = BlockGate.screenShowing && (screens.openedAt(pkg) != null || pkg in settled),
             )
             showStopScreen()
         } else {
             BlockGate.current.value = null
         }
+    }
+
+    /**
+     * Whether a blocked [app] is left alone for now, at [now] by the phone's own clock. Only the person can
+     * close a floating window, so they get a moment to after leaving the stop page, unless they open the
+     * app again. And a stop page for one must never cover a phone call.
+     */
+    private fun mayStay(app: String, now: Long): Boolean {
+        val left = BlockGate.left
+        if (left?.pkg == app && now - left.at in 0 until CLOSE_WINDOW_MS && (screens.openedAt(app) ?: 0L) <= left.at) {
+            return true
+        }
+        return app != screens.front &&
+            getSystemService(AudioManager::class.java).mode in listOf(AudioManager.MODE_RINGTONE, AudioManager.MODE_IN_CALL)
     }
 
     /** Whether sites are being checked, allowing Android a moment to start the service that does it. */
@@ -303,11 +331,12 @@ class StillpointService : Service() {
 
     /**
      * The overlay covers the app at once, then the activity takes over from it. Keeps asking, in case
-     * the phone's background rules quietly dropped the last request.
+     * the phone's background rules quietly dropped the last request. An app still open with the activity
+     * showing is in a floating window above it, which only the overlay covers.
      */
     private fun showStopScreen() {
         if (BlockGate.screenShowing) {
-            overlay.hide()
+            if (BlockGate.current.value?.floating == true) overlay.show() else overlay.hide()
             return
         }
         if (!overlay.isShowing) {
@@ -345,6 +374,8 @@ class StillpointService : Service() {
         private const val ACCESS_START_MS = 4_000L
         private const val SITE_SETTLE_MS = 2_000L
         private const val SCREEN_RETRY_MS = 2_000L
+        private const val CLOSE_WINDOW_MS = 8_000L
+        private const val SMALL_SETTLE_MS = 5_000L
         // A tick can run late, but a long gap means the device was asleep rather than in use.
         private const val MAX_ACCRUAL_MS = 5_000L
 

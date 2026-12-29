@@ -33,6 +33,7 @@ tracking.
   changes and no computer. Switching it off takes 48 hours, and one tap keeps it on if you change your mind.
 - **Hard to switch off on impulse:** turning all grayscale off takes a maths puzzle. Switching one app
   off asks whether to pause it for a few minutes, after which it comes back by itself, or, after a puzzle, for good.
+  Two short pauses of each app a day are free. More, or longer than 30 minutes, take a puzzle.
 - **Your own reset time:** limits reset at midnight by default, or any minute you choose. With a
   6:00 AM reset, an app you used up at 11 PM stays blocked until 6:00 AM.
 - **Optional lock:** while it's on, limits can only be made stricter, and once one runs out it can't be
@@ -114,7 +115,9 @@ The [privacy policy](docs/privacy-policy.md) says the same in plain words.
   accounts and no ads.
 - **No VPN.** Nothing goes through Stillpoint, so no app sees a VPN.
 - **Accessibility only for adult sites, and only if you turn it on.** Android tells the service about those
-  four browsers and no other app. It reads the address bar, not the page or what you type.
+  four browsers and no other app. It reads the address bar, not the page or what you type. To find a
+  browser in a floating window or split screen it goes through the open windows, and of any other app's
+  window it reads only which app it is.
 - **Your data stays on the phone.** Limits and usage are stored only in the app's private storage,
   and are excluded from cloud backup and device transfer.
 - **Almost nothing to call into.** Other apps can open the launcher screen and nothing else. The
@@ -129,8 +132,18 @@ adb shell pm revoke com.stillpoint.app android.permission.WRITE_SECURE_SETTINGS
 
 ## Good to know
 
-- Time is counted only while the phone is unlocked with the app in front. Background audio isn't
+- Time is counted only while the phone is unlocked with the app on screen. Background audio isn't
   counted.
+- Floating windows and split screens follow the same rules as full screen. Android can only turn the whole
+  screen gray, so everything is gray while a grayscale app is in a floating window. Stillpoint can't close
+  a floating window itself, so after you leave the stop page you have a few seconds to do it. From Android
+  10 the small picture-in-picture player some video apps have is covered too.
+- Changing the phone's clock doesn't end a wait, a focus session or the day: Stillpoint goes by the time
+  Android gets from the network. After a restart without a connection, time carries on from where it was, so
+  limits can reset late until the phone is online. Before Android 13 Stillpoint can't ask for that time, so
+  a clock changed by hand is only noticed until the phone restarts.
+- Raising or removing a limit that has run out takes a puzzle, even without the lock. So does changing the
+  reset time then.
 - A blocked app or a grayscale change can take about a second to apply after you switch apps.
 - This is a tool for self-control, not a parental control. Removing Usage access stops all limits,
   even with the lock on.

@@ -19,6 +19,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import com.stillpoint.app.core.FREE_PAUSES
+import com.stillpoint.app.core.FREE_PAUSE_MINUTES
 import com.stillpoint.app.core.MAX_PAUSE_MINUTES
 import com.stillpoint.app.core.MIN_PAUSE_MINUTES
 import com.stillpoint.app.core.PuzzleRun
@@ -123,6 +125,7 @@ fun PuzzleDialog(
 @Composable
 fun PauseDialog(
     appLabel: String,
+    pausesToday: Int,
     onPause: (minutes: Int) -> Unit,
     onRemove: () -> Unit,
     onDismiss: () -> Unit,
@@ -143,6 +146,14 @@ fun PauseDialog(
         )
         Muted(
             "Or type your own, $MIN_PAUSE_MINUTES to $MAX_PAUSE_MINUTES minutes.",
+            Modifier.padding(top = 8.dp),
+        )
+        val left = (FREE_PAUSES - pausesToday).coerceAtLeast(0)
+        Muted(
+            when (left) {
+                0 -> "You've paused it $pausesToday times today, so this takes a puzzle."
+                else -> "$left more ${if (left == 1) "pause" else "pauses"} of up to $FREE_PAUSE_MINUTES minutes today. After that, or for longer, it takes a puzzle."
+            },
             Modifier.padding(top = 8.dp, bottom = 20.dp),
         )
         InkButton(

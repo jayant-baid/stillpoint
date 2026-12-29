@@ -144,4 +144,24 @@ class LimitEngineTest {
         assertFalse(LimitEngine.isUsedUp("a", config, mapOf("a" to 59_999L)))
         assertFalse(LimitEngine.isUsedUp("d", config, usage))
     }
+
+    @Test
+    fun `loosening a limit that has run out takes a puzzle`() {
+        val config = Config(appLimits = mapOf("yt" to 30), groups = listOf(social))
+        val used = mapOf("yt" to 30 * minute, "x" to 30 * minute)
+        assertTrue(LimitEngine.loosensUsedUp("yt", null, config, used))
+        assertTrue(LimitEngine.loosensUsedUp("yt", 45, config, used))
+        assertFalse("stricter", LimitEngine.loosensUsedUp("yt", 15, config, used))
+        assertFalse("time left", LimitEngine.loosensUsedUp("yt", null, config, mapOf("yt" to 29 * minute)))
+        assertFalse("no limit yet", LimitEngine.loosensUsedUp("maps", 30, config, used))
+
+        assertTrue(LimitEngine.loosensUsedUpGroup("g1", null, config, used))
+        assertTrue(LimitEngine.loosensUsedUpGroup("g1", social.copy(minutes = 60), config, used))
+        assertTrue(LimitEngine.loosensUsedUpGroup("g1", social.copy(packages = setOf("x")), config, used))
+        assertFalse(LimitEngine.loosensUsedUpGroup("g1", social.copy(packages = social.packages + "yt"), config, used))
+        assertFalse("a new group", LimitEngine.loosensUsedUpGroup("", social, config, used))
+
+        assertTrue(LimitEngine.anyUsedUp(config, used))
+        assertFalse(LimitEngine.anyUsedUp(config, emptyMap()))
+    }
 }

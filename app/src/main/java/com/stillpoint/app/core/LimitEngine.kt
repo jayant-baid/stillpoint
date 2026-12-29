@@ -57,6 +57,26 @@ object LimitEngine {
                 !isGroupLocked(current, config, usageMs))
     }
 
+    /**
+     * Whether giving [pkg] a limit of [minutes], or none for null, would loosen one that has run out. That
+     * takes a puzzle even without the lock, since it's the moment a limit is there for.
+     */
+    fun loosensUsedUp(pkg: String, minutes: Int?, config: Config, usageMs: Map<String, Long>): Boolean {
+        val current = config.appLimits[pkg] ?: return false
+        return (usageMs[pkg] ?: 0L) >= current * MS_PER_MINUTE && (minutes == null || minutes > current)
+    }
+
+    /** The same for the group [id], which would become [saved], or be deleted for null. */
+    fun loosensUsedUpGroup(id: String, saved: LimitGroup?, config: Config, usageMs: Map<String, Long>): Boolean {
+        val current = config.groups.firstOrNull { it.id == id } ?: return false
+        return groupUsageMs(current, usageMs) >= current.minutes * MS_PER_MINUTE &&
+            (saved == null || saved.minutes > current.minutes || !saved.packages.containsAll(current.packages))
+    }
+
+    /** Whether any limit has run out today, locked or not. */
+    fun anyUsedUp(config: Config, usageMs: Map<String, Long>): Boolean =
+        anyLocked(config.copy(lockExhausted = true), usageMs)
+
     /** While true, the lock setting itself stays on, or switching it off would undo every lock. */
     fun anyLocked(config: Config, usageMs: Map<String, Long>): Boolean =
         config.appLimits.keys.any { isAppLocked(it, config, usageMs) } ||

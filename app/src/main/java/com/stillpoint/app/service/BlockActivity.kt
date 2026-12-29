@@ -73,7 +73,7 @@ class BlockActivity : ComponentActivity() {
 
     /** The service sees the home screen open, clears the gate, and that closes this screen. */
     private fun goHome() {
-        BlockGate.closedSite.value = null
+        BlockGate.leave()
         openHomeScreen(this)
     }
 }
@@ -113,6 +113,7 @@ internal fun StopPage(info: BlockGate.Info, onLeave: () -> Unit, onOpen: (minute
                 return@Column
             }
         }
+        if (info.floating && info.reason != BlockReason.AdultSite) FloatingNote(info)
         InkButton("Go to home screen", onLeave)
     }
 }
@@ -144,6 +145,7 @@ private fun PauseMessage(info: BlockGate.Info, opens: Int, onLeave: () -> Unit, 
         Muted("Open it for", Modifier.padding(bottom = 8.dp))
         ChoiceRow(OpenMinutes, null, ::formatMinutes, onOpen)
     }
+    if (info.floating) FloatingNote(info)
     InkButton("Not now", onLeave, Modifier.padding(top = 20.dp))
 }
 
@@ -156,6 +158,14 @@ private fun LimitMessage(info: BlockGate.Info, minutes: Int, detail: String) {
         modifier = Modifier.padding(bottom = 12.dp),
     )
     Message("${info.appLabel} is done for now", "$detail It opens again at ${info.resetLabel}.")
+}
+
+@Composable
+private fun FloatingNote(info: BlockGate.Info) {
+    Muted(
+        "${info.appLabel} is still open in a small window. Once you leave this page, you have a few seconds to close it.",
+        Modifier.padding(bottom = 20.dp),
+    )
 }
 
 @Composable

@@ -98,17 +98,32 @@ object Codec {
         put("day", ledger.day)
         put("usageMs", JSONObject().apply { ledger.usageMs.forEach { (k, v) -> put(k, v) } })
         put("opens", JSONObject().apply { ledger.opens.forEach { (k, v) -> put(k, v) } })
+        put("pauses", JSONObject().apply { ledger.pauses.forEach { (k, v) -> put(k, v) } })
     }.toString()
 
     fun decodeLedger(text: String): UsageLedger {
         val json = JSONObject(text)
         val usage = json.getJSONObject("usageMs")
         val opens = json.optJSONObject("opens") ?: JSONObject()
+        val pauses = json.optJSONObject("pauses") ?: JSONObject()
         return UsageLedger(
             day = json.getString("day"),
             usageMs = usage.keys().asSequence().associateWith { usage.getLong(it) },
             opens = opens.keys().asSequence().associateWith { opens.getInt(it) },
+            pauses = pauses.keys().asSequence().associateWith { pauses.getInt(it) },
         )
+    }
+
+    fun encodeClock(clock: ClockState): String = JSONObject()
+        .put("time", clock.time)
+        .put("elapsed", clock.elapsed)
+        .put("boot", clock.boot)
+        .put("network", clock.hasNetworkTime)
+        .toString()
+
+    fun decodeClock(text: String): ClockState {
+        val json = JSONObject(text)
+        return ClockState(json.getLong("time"), json.getLong("elapsed"), json.getInt("boot"), json.getBoolean("network"))
     }
 
     fun encodeHistory(days: List<DayRecord>): String = JSONArray().apply {

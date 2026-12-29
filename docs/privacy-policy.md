@@ -23,7 +23,9 @@ Everything below stays on your phone. Each is used only for the feature named.
 Blocking adult sites uses Android's AccessibilityService API. It is off unless you agree to it in
 Stillpoint and then turn it on in Android's settings. Android tells Stillpoint only about the four
 browsers above. It reads the web address and checks it against a list stored on your phone. It doesn't
-read the page, what you type, or any other app. Addresses are never saved or sent.
+read the page, what you type, or what is in any other app. To find a browser in a floating window or split
+screen it goes through the open windows, and of the others it reads only which app they belong to.
+Addresses are never saved or sent.
 
 You can turn it off at any time in Android's accessibility settings. Everything else in Stillpoint keeps
 working.

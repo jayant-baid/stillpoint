@@ -11,8 +11,11 @@ data class AppEvent(
         /** A screen of the app came to the front. */
         Resumed,
 
-        /** A screen of the app left the front. */
+        /** A screen of the app left the front. It can still be seen, such as a video in a small player. */
         Paused,
+
+        /** A screen of the app can't be seen any more. */
+        Stopped,
 
         /** The screen went off or locked, or the phone shut down or started: nothing is in front. */
         AllClosed,
@@ -45,7 +48,7 @@ object UsageReplay {
                     if (screens.isEmpty()) openSince[event.pkg] = event.time
                     screens += event.activity
                 }
-                AppEvent.Kind.Paused -> {
+                AppEvent.Kind.Paused, AppEvent.Kind.Stopped -> {
                     val screens = openScreens[event.pkg] ?: continue
                     screens -= event.activity
                     if (screens.isEmpty()) {

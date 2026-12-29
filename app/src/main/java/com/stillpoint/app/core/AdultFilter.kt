@@ -138,15 +138,17 @@ fun Config.withoutAdultBlock(): Config = copy(blockAdultSites = false, adultOffA
 private const val ANDROID_SETTINGS = "com.android.settings"
 
 /**
- * Whether accessibility access should be on while [pkg] is in front, or null to leave it as it is. It's
- * needed only in browsers, and some banking apps close themselves beside it. Starts only once the
+ * Whether accessibility access should be on while [apps] are on screen, or null to leave it as it is. It's
+ * needed only in browsers, and some banking apps close themselves beside it. A browser in a floating
+ * window needs it too, whatever is behind. Starts only once the
  * person has switched it on themselves, for which Stillpoint sends them to Android's settings:
  * [fromStillpoint] is whether they have just come from there.
  */
-fun Config.wantsSiteAccess(pkg: String?, fromStillpoint: Boolean = false): Boolean? = when {
+fun Config.wantsSiteAccess(apps: List<String>, fromStillpoint: Boolean = false): Boolean? = when {
     !blockAdultSites || !adultBlockReady -> null
-    pkg == ANDROID_SETTINGS && fromStillpoint -> null
-    else -> pkg in AdultFilter.readableBrowsers
+    apps.any { it in AdultFilter.readableBrowsers } -> true
+    ANDROID_SETTINGS in apps && fromStillpoint -> null
+    else -> false
 }
 
 /**

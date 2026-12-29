@@ -15,10 +15,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.stillpoint.app.core.Config
 import com.stillpoint.app.core.formatCountdown
+import com.stillpoint.app.core.formatMinutes
 import com.stillpoint.app.core.isGrayApp
+import com.stillpoint.app.core.isPauseFree
 import com.stillpoint.app.core.pausedUntil
 import com.stillpoint.app.core.withGrayscale
-import com.stillpoint.app.core.withGrayscalePaused
 import com.stillpoint.app.core.withoutGrayscale
 import com.stillpoint.app.data.InstalledApp
 import com.stillpoint.app.data.Store
@@ -35,14 +36,16 @@ fun GrayscaleScreen(
     var query by remember { mutableStateOf("") }
     var solving by remember { mutableStateOf(false) }
     var pausing by remember { mutableStateOf<InstalledApp?>(null) }
+    // A pause that is long, or not among the day's first few, and for how many minutes.
+    var earning by remember { mutableStateOf<Pair<InstalledApp, Int>?>(null) }
     // Taking an app off the list for good costs the same puzzle as switching grayscale off.
     var removing by remember { mutableStateOf<InstalledApp?>(null) }
     // Keeps the countdowns on paused apps moving.
-    val now by produceState(System.currentTimeMillis(), config.grayscalePauses) {
-        value = System.currentTimeMillis()
+    val now by produceState(Store.now(), config.grayscalePauses) {
+        value = Store.now()
         while (config.grayscalePauses.isNotEmpty()) {
             delay(1_000)
-            value = System.currentTimeMillis()
+            value = Store.now()
         }
     }
     val loaded = apps.orEmpty()
@@ -118,8 +121,13 @@ fun GrayscaleScreen(
     pausing?.let { app ->
         PauseDialog(
             appLabel = app.label,
+            pausesToday = Store.pausesToday(app.pkg),
             onPause = { minutes ->
-                Store.updateConfig { it.withGrayscalePaused(app.pkg, minutes, System.currentTimeMillis()) }
+                if (isPauseFree(minutes, Store.pausesToday(app.pkg))) {
+                    Store.pauseGrayscale(app.pkg, minutes)
+                } else {
+                    earning = app to minutes
+                }
                 pausing = null
             },
             onRemove = {
@@ -127,6 +135,17 @@ fun GrayscaleScreen(
                 pausing = null
             },
             onDismiss = { pausing = null },
+        )
+    }
+    earning?.let { (app, minutes) ->
+        PuzzleDialog(
+            title = "Show ${app.label} in colour for ${formatMinutes(minutes)}?",
+            keepLabel = "Keep it gray",
+            onSolved = {
+                Store.pauseGrayscale(app.pkg, minutes)
+                earning = null
+            },
+            onDismiss = { earning = null },
         )
     }
     removing?.let { app ->

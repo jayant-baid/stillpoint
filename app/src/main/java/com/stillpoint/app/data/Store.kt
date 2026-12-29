@@ -10,11 +10,13 @@ import com.stillpoint.app.core.ResetClock
 import com.stillpoint.app.core.UsageLedger
 import com.stillpoint.app.core.goalOn
 import com.stillpoint.app.core.withAdultOffDue
+import com.stillpoint.app.core.withGrayscalePaused
 import com.stillpoint.app.core.withoutEndedPauses
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
 
@@ -23,10 +25,11 @@ object Store {
     private const val KEY_CONFIG = "config"
     private const val KEY_LEDGER = "ledger"
     private const val KEY_HISTORY = "history"
+    private const val KEY_CLOCK = "clock"
 
     private lateinit var prefs: SharedPreferences
     private val configFlow = MutableStateFlow(Config())
-    private val ledgerFlow = MutableStateFlow(UsageLedger(today()))
+    private val ledgerFlow = MutableStateFlow(UsageLedger(clockDay()))
 
     private val historyFlow = MutableStateFlow<List<DayRecord>>(emptyList())
 
@@ -45,18 +48,30 @@ object Store {
     fun init(context: Context) {
         if (::prefs.isInitialized) return
         prefs = context.applicationContext.getSharedPreferences("stillpoint", Context.MODE_PRIVATE)
+        SteadyTime.init(context, prefs.getString(KEY_CLOCK, null)?.let(Codec::decodeClock))
         prefs.getString(KEY_CONFIG, null)?.let { configFlow.value = Codec.decodeConfig(it) }
         prefs.getString(KEY_LEDGER, null)?.let { ledgerFlow.value = Codec.decodeLedger(it) }
         prefs.getString(KEY_HISTORY, null)?.let { historyFlow.value = Codec.decodeHistory(it) }
     }
 
-    fun today(): String = ResetClock.dayKey(LocalDateTime.now(), configFlow.value.resetMinute)
+    /** The time, whatever the phone's clock was set to. */
+    fun now(): Long = SteadyTime.now()
+
+    fun isPhoneClockWrong(): Boolean = SteadyTime.isPhoneClockWrong()
+
+    /** The day the clock says it is. */
+    private fun clockDay(): String = ResetClock.dayKey(
+        LocalDateTime.ofInstant(Instant.ofEpochMilli(now()), ZoneId.systemDefault()),
+        configFlow.value.resetMinute,
+    )
+
+    fun today(): String = ResetClock.notBefore(clockDay(), ledgerFlow.value.day)
 
     fun setResetMinute(minute: Int) {
         finishDay()
         val oldToday = today()
         updateConfig { it.copy(resetMinute = minute) }
-        ledgerFlow.update { it.relabelled(oldToday, today()) }
+        ledgerFlow.update { it.relabelled(oldToday, clockDay()) }
         saveUsage()
     }
 
@@ -69,7 +84,7 @@ object Store {
 
     /** Forgets grayscale pauses that are over. Cheap enough to call every second. */
     fun endPauses() {
-        val now = System.currentTimeMillis()
+        val now = SteadyTime.now()
         if (configFlow.value.withoutEndedPauses(now) !== configFlow.value) {
             updateConfig { it.withoutEndedPauses(now) }
         }
@@ -77,7 +92,7 @@ object Store {
 
     /** Switches the adult site block off once its 48 hours are up. Cheap enough to call every second. */
     fun endAdultBlockIfDue() {
-        val now = System.currentTimeMillis()
+        val now = SteadyTime.now()
         if (configFlow.value.withAdultOffDue(now) !== configFlow.value) {
             updateConfig { it.withAdultOffDue(now) }
         }
@@ -92,10 +107,20 @@ object Store {
     /** Opens an app that asks first, for as long as was chosen. */
     fun openFor(pkg: String, minutes: Int) {
         finishDay()
-        openUntil = openUntil + (pkg to System.currentTimeMillis() + minutes * 60_000L)
+        openUntil = openUntil + (pkg to now() + minutes * 60_000L)
         ledgerFlow.update { it.opened(pkg, today()) }
         saveUsage()
     }
+
+    /** Shows a grayscale app in colour for a while, and remembers that it was. */
+    fun pauseGrayscale(pkg: String, minutes: Int) {
+        finishDay()
+        ledgerFlow.update { it.paused(pkg, today()) }
+        updateConfig { it.withGrayscalePaused(pkg, minutes, now()) }
+        saveUsage()
+    }
+
+    fun pausesToday(pkg: String): Int = ledgerFlow.value.forDay(today()).pauses[pkg] ?: 0
 
     fun opensToday(): Map<String, Int> = ledgerFlow.value.forDay(today()).opens
 
@@ -132,6 +157,8 @@ object Store {
     }
 
     fun saveUsage() {
-        prefs.edit().putString(KEY_LEDGER, Codec.encodeLedger(ledgerFlow.value)).apply()
+        val edit = prefs.edit().putString(KEY_LEDGER, Codec.encodeLedger(ledgerFlow.value))
+        SteadyTime.state?.let { edit.putString(KEY_CLOCK, Codec.encodeClock(it)) }
+        edit.apply()
     }
 }

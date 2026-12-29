@@ -157,6 +157,11 @@ private fun GroupEditor(
     val shown = ordered.matching(query)
     val isNew = group.id.isEmpty()
     val strict = config.lockExhausted && !isNew
+    // Waits for a puzzle when the limit has already run out.
+    var solving by remember { mutableStateOf<(() -> Unit)?>(null) }
+    fun change(saved: LimitGroup?, apply: () -> Unit) {
+        if (LimitEngine.loosensUsedUpGroup(group.id, saved, config, Store.usageToday())) solving = apply else apply()
+    }
     val allowed = LimitEngine.canSaveGroup(group.copy(minutes = minutes, packages = selected), config, usage)
     BackHandler(onBack = onDone)
 
@@ -218,18 +223,20 @@ private fun GroupEditor(
                         minutes = minutes,
                         packages = selected,
                     )
-                    // Checked again against the latest state: the limit can run out while editing.
-                    Store.updateConfig { c ->
-                        if (!LimitEngine.canSaveGroup(saved, c, Store.usageToday())) return@updateConfig c
-                        c.copy(
-                            groups = if (isNew) {
-                                c.groups + saved
-                            } else {
-                                c.groups.map { if (it.id == saved.id) saved else it }
-                            },
-                        )
+                    change(saved) {
+                        // Checked again against the latest state: the limit can run out while editing.
+                        Store.updateConfig { c ->
+                            if (!LimitEngine.canSaveGroup(saved, c, Store.usageToday())) return@updateConfig c
+                            c.copy(
+                                groups = if (isNew) {
+                                    c.groups + saved
+                                } else {
+                                    c.groups.map { if (it.id == saved.id) saved else it }
+                                },
+                            )
+                        }
+                        onDone()
                     }
-                    onDone()
                 },
             )
             Row(
@@ -239,13 +246,23 @@ private fun GroupEditor(
                 TextAction("Cancel", onDone)
                 if (!isNew && !strict) {
                     TextAction("Delete group", {
-                        Store.updateConfig { c ->
-                            if (c.lockExhausted) c else c.copy(groups = c.groups.filterNot { it.id == group.id })
+                        change(null) {
+                            Store.updateConfig { c ->
+                                if (c.lockExhausted) c else c.copy(groups = c.groups.filterNot { it.id == group.id })
+                            }
+                            onDone()
                         }
-                        onDone()
                     })
                 }
             }
         }
+    }
+    solving?.let {
+        PuzzleDialog(
+            title = "Give ${group.name} more time?",
+            keepLabel = "Keep the limit",
+            onSolved = it,
+            onDismiss = { solving = null },
+        )
     }
 }

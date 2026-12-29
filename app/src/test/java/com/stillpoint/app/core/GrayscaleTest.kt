@@ -106,4 +106,17 @@ class GrayscaleTest {
         assertEquals("1s", formatCountdown(1))
         assertEquals("0s", formatCountdown(-5))
     }
+
+    @Test
+    fun `the first short pauses of a day are free, and the rest take a puzzle`() {
+        assertTrue(isPauseFree(FREE_PAUSE_MINUTES, pausesToday = 0))
+        assertTrue(isPauseFree(5, pausesToday = FREE_PAUSES - 1))
+        assertFalse(isPauseFree(5, pausesToday = FREE_PAUSES))
+        assertFalse(isPauseFree(FREE_PAUSE_MINUTES + 1, pausesToday = 0))
+
+        val ledger = UsageLedger("2026-12-29").paused("insta", "2026-12-29").paused("insta", "2026-12-29")
+        assertEquals(mapOf("insta" to 2), ledger.pauses)
+        assertEquals(ledger, Codec.decodeLedger(Codec.encodeLedger(ledger)))
+        assertTrue(ledger.forDay("2026-12-30").pauses.isEmpty())
+    }
 }

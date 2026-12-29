@@ -203,7 +203,7 @@ fun ProtectScreen(
         )
         Ask.AdultOff -> AdultOffDialog(
             onConfirm = {
-                Store.updateConfig { it.withAdultOffRequested(System.currentTimeMillis()) }
+                Store.updateConfig { it.withAdultOffRequested(Store.now()) }
                 close()
             },
             onDismiss = close,
@@ -260,9 +260,9 @@ private fun SiteAccessDialog(onlyInBrowsers: Boolean, onAgree: () -> Unit, onDis
                 "To close adult sites, Stillpoint uses Android's AccessibilityService API. It isn't used for anything else.",
                 style = MaterialTheme.typography.bodyLarge,
             )
-            Muted("What it reads: the web address in the address bar of Chrome, Edge, Brave and JioSphere, while one of them is open.")
+            Muted("What it reads: the web address in the address bar of Chrome, Edge, Brave and JioSphere, while one of them is open. To find a browser in a floating window, it also sees which app each open window belongs to.")
             Muted("What it does: checks the address against a list on your phone. If it's an adult site or search, Stillpoint leaves the page and shows a stop page.")
-            Muted("Web addresses are never saved, and never leave your phone. Stillpoint doesn't read the page, what you type, or any other app.")
+            Muted("Web addresses are never saved, and never leave your phone. Stillpoint doesn't read the page, what you type, or what is in any other app.")
             Muted(
                 "If you agree, Android's settings open. Find Stillpoint there and turn it on. " + if (onlyInBrowsers) {
                     "After that, Stillpoint keeps it on only while a browser is open, so banking apps work. To stop it for good, switch off Block adult sites."
@@ -307,7 +307,7 @@ private fun AdultOffDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
-                "Adult sites stay blocked until ${formatWhen(System.currentTimeMillis() + AdultFilter.OFF_DELAY_MS)}.",
+                "Adult sites stay blocked until ${formatWhen(Store.now() + AdultFilter.OFF_DELAY_MS)}.",
                 style = MaterialTheme.typography.bodyLarge,
             )
             Muted("An urge passes long before that. If you change your mind, one tap keeps the block on.")

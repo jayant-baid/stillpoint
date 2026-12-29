@@ -34,7 +34,8 @@ fun openHomeScreen(context: Context) {
  * The stop page as a window over the blocked app. Some phones, OnePlus among them, won't let a
  * background app open an activity even when Display over other apps is allowed, so [BlockActivity]
  * alone can silently fail to appear. This always appears, and while it is on display the phone lets
- * the activity open too, which pauses whatever was playing underneath.
+ * the activity open too, which pauses whatever was playing underneath. A floating window is drawn above
+ * activities, so over one of those this stays.
  */
 class StopOverlay(private val context: Context) {
     private val windowManager = context.getSystemService(WindowManager::class.java)
@@ -108,7 +109,7 @@ class StopOverlay(private val context: Context) {
     }
 
     private fun leave() {
-        BlockGate.closedSite.value = null
+        BlockGate.leave()
         // In this order, because being on display is what allows opening the home screen.
         openHomeScreen(context)
         hide()

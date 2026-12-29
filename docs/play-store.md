@@ -67,7 +67,8 @@ because Google doesn't allow other companies' logos. Upload them in this order, 
 > Stillpoint is a self-control app. If the user turns on "Block adult sites", an AccessibilityService reads
 > the address bar of four browsers (Chrome, Edge, Brave, JioSphere) and compares it with a list stored on
 > the device. If it matches, the app presses Back and shows a stop page. This is a fixed rule set by the
-> user. The service receives events from those four packages only. Addresses are not stored or
+> user. The service receives events from those four packages only. It lists the open windows to find a
+> browser in a floating window or split screen, and reads only the package name of any other. Addresses are not stored or
 > transmitted, and the app has no INTERNET permission. A separate consent screen appears before the
 > user is sent to Android's settings.
 

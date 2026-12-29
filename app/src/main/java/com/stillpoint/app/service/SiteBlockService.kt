@@ -12,6 +12,8 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
 import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityWindowInfo
 import com.stillpoint.app.core.AdultFilter
 import com.stillpoint.app.core.withAdultBlockReady
 import com.stillpoint.app.data.Store
@@ -51,8 +53,8 @@ fun setSiteAccess(context: Context, on: Boolean) {
 
 /**
  * Closes adult sites. Android tells it only about the browsers named in its settings file, and it reads
- * only their address bar: never the page, what's being typed, or any other app. Nothing it reads is
- * saved.
+ * only their address bar: never the page, what's being typed, or what is in any other app. To find a
+ * browser in a floating window it sees which app each window belongs to. Nothing it reads is saved.
  */
 class SiteBlockService : AccessibilityService() {
     private val handler = Handler(Looper.getMainLooper())
@@ -69,9 +71,8 @@ class SiteBlockService : AccessibilityService() {
     /** The page that was open already sends no event, so it's looked at a few times while it loads. */
     private fun lookAround(times: Int) {
         if (times == 0 || running != this) return
-        val pkg = rootInActiveWindow?.packageName?.toString()
-        if (!closing && Store.config.value.blockAdultSites && pkg in AdultFilter.readableBrowsers && isOnAdultSite(pkg!!)) {
-            close(pkg)
+        if (!closing && Store.config.value.blockAdultSites) {
+            browserWindows().firstOrNull { it.isOnAdultSite() }?.let(::close)
         }
         handler.postDelayed({ lookAround(times - 1) }, LOOK_MS)
     }
@@ -84,7 +85,8 @@ class SiteBlockService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
         if (closing || !Store.config.value.blockAdultSites) return
         val pkg = event.packageName?.toString() ?: return
-        if (pkg in AdultFilter.readableBrowsers && isOnAdultSite(pkg)) close(pkg)
+        if (pkg !in AdultFilter.readableBrowsers) return
+        browserWindows().firstOrNull { it.pkg == pkg && it.isOnAdultSite() }?.let(::close)
     }
 
     override fun onInterrupt() = Unit
@@ -94,27 +96,41 @@ class SiteBlockService : AccessibilityService() {
         super.onDestroy()
     }
 
-    private fun isOnAdultSite(pkg: String): Boolean {
-        val root = rootInActiveWindow ?: return false
-        if (root.packageName?.toString() != pkg) return false
-        return ADDRESS_BARS.any { id ->
+    /** A window of the browser [pkg]. Back goes to it only if it [hasFocus]. */
+    private class BrowserWindow(val pkg: String, val root: AccessibilityNodeInfo, val hasFocus: Boolean)
+
+    /**
+     * Every browser on screen. One in a floating window or a split screen isn't always the active window,
+     * so they're all looked for. Of any other app's window, only the name of the app is read.
+     */
+    private fun browserWindows(): List<BrowserWindow> = windows
+        .filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }
+        .mapNotNull { window ->
+            val root = window.root ?: return@mapNotNull null
+            val pkg = root.packageName?.toString()
+            if (pkg in AdultFilter.readableBrowsers) BrowserWindow(pkg!!, root, window.isFocused) else null
+        }
+
+    private fun BrowserWindow.isOnAdultSite(): Boolean =
+        ADDRESS_BARS.any { id ->
             root.findAccessibilityNodeInfosByViewId("$pkg:id/$id").any { bar ->
                 // While it's focused someone is typing, and the browser may be suggesting the rest.
                 !bar.isFocused && AdultFilter.isBlocked(bar.text?.toString().orEmpty())
             }
         }
-    }
 
     /**
      * Goes back first, so the browser isn't still on the site when it's next opened. The stop page
      * comes after, since Back would otherwise go to it.
      */
-    private fun close(pkg: String) {
+    private fun close(window: BrowserWindow) {
+        val pkg = window.pkg
         closing = true
-        performGlobalAction(GLOBAL_ACTION_BACK)
+        // In a floating window that isn't being used, Back would go to the app behind instead.
+        if (window.hasFocus) performGlobalAction(GLOBAL_ACTION_BACK)
         handler.postDelayed({
             // Some sites catch Back. A new tab leaves them.
-            if (isOnAdultSite(pkg)) openSafePage(pkg)
+            if (browserWindows().any { it.pkg == pkg && it.isOnAdultSite() }) openSafePage(pkg)
             BlockGate.closedSite.value = BlockGate.ClosedSite(pkg, SystemClock.elapsedRealtime())
             closing = false
         }, BACK_MS)

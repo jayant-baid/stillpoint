@@ -77,9 +77,9 @@ private fun timeText(minute: Int) = formatResetTime(minute).replaceFirstChar { i
 fun FocusScreen(config: Config, onOpenSettings: () -> Unit, onOpenFocusApps: () -> Unit, onOpenPauseApps: () -> Unit) {
     var ending by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<FocusSchedule?>(null) }
-    val now by produceState(System.currentTimeMillis()) {
+    val now by produceState(Store.now()) {
         while (true) {
-            value = System.currentTimeMillis()
+            value = Store.now()
             delay(1_000)
         }
     }
@@ -147,7 +147,7 @@ fun FocusScreen(config: Config, onOpenSettings: () -> Unit, onOpenFocusApps: () 
             title = "End focus early?",
             keepLabel = "Keep going",
             onSolved = {
-                Store.updateConfig { it.withFocusEnded(System.currentTimeMillis()) }
+                Store.updateConfig { it.withFocusEnded(Store.now()) }
                 ending = false
             },
             onDismiss = { ending = false },
@@ -196,7 +196,7 @@ private fun StartCard(config: Config, onChooseApps: () -> Unit) {
     var strict by remember { mutableStateOf(false) }
     var confirming by remember { mutableStateOf(false) }
     val start = {
-        Store.updateConfig { it.withFocusStarted(minutes, strict, System.currentTimeMillis()) }
+        Store.updateConfig { it.withFocusStarted(minutes, strict, Store.now()) }
         confirming = false
     }
     Column(Modifier.card().fillMaxWidth().padding(20.dp)) {
@@ -227,7 +227,7 @@ private fun StartCard(config: Config, onChooseApps: () -> Unit) {
         Popup({ confirming = false }) {
             Text("No way out for ${formatMinutes(minutes)}?", style = MaterialTheme.typography.titleMedium)
             Muted(
-                "${count(config.focusApps)} will stay closed until ${formatClock(System.currentTimeMillis() + minutes * 60_000L)}. Restarting the phone won't end it. Calls and every other app keep working.",
+                "${count(config.focusApps)} will stay closed until ${formatClock(Store.now() + minutes * 60_000L)}. Restarting the phone won't end it. Calls and every other app keep working.",
                 Modifier.padding(top = 12.dp, bottom = 20.dp),
             )
             InkButton("Start", start)
@@ -268,7 +268,7 @@ private fun ScheduleSheet(schedule: FocusSchedule, onDone: () -> Unit) {
                 },
                 onClick = {
                     val saved = draft.copy(id = draft.id.ifEmpty { UUID.randomUUID().toString() }, name = draft.name.trim())
-                    Store.updateConfig { it.withSchedule(saved, System.currentTimeMillis()) }
+                    Store.updateConfig { it.withSchedule(saved, Store.now()) }
                     onDone()
                 },
                 modifier = Modifier.padding(top = 20.dp),
@@ -281,7 +281,7 @@ private fun ScheduleSheet(schedule: FocusSchedule, onDone: () -> Unit) {
                 TextAction("Cancel", onDone)
                 if (!isNew) {
                     TextAction("Delete schedule", {
-                        Store.updateConfig { it.withoutSchedule(schedule.id, System.currentTimeMillis()) }
+                        Store.updateConfig { it.withoutSchedule(schedule.id, Store.now()) }
                         onDone()
                     })
                 }
@@ -334,7 +334,7 @@ private fun DayRow(days: Set<Int>, onChange: (Set<Int>) -> Unit) {
 /** Which apps stay closed during focus. */
 @Composable
 fun FocusAppsScreen(apps: List<InstalledApp>?, config: Config, onBack: () -> Unit) {
-    val focusing = FocusEngine.current(config, System.currentTimeMillis()) != null
+    val focusing = FocusEngine.current(config, Store.now()) != null
     AppPicker(
         title = "Apps to block",
         intro = if (focusing) {
@@ -344,7 +344,7 @@ fun FocusAppsScreen(apps: List<InstalledApp>?, config: Config, onBack: () -> Uni
         },
         apps = apps,
         selected = config.focusApps,
-        onToggle = { app -> Store.updateConfig { it.withFocusAppToggled(app.pkg, System.currentTimeMillis()) } },
+        onToggle = { app -> Store.updateConfig { it.withFocusAppToggled(app.pkg, Store.now()) } },
         onBack = onBack,
     )
 }

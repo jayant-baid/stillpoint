@@ -16,6 +16,8 @@ object BlockGate {
         val resetLabel: String,
         /** When it appeared, in time since the phone started. */
         val since: Long,
+        /** Whether the app is in a window that stays open over the stop page, so it has to be closed by hand. */
+        val floating: Boolean = false,
     )
 
     val current = MutableStateFlow<Info?>(null)
@@ -25,6 +27,18 @@ object BlockGate {
 
     /** Set from when a site is closed until the person leaves the stop page. */
     val closedSite = MutableStateFlow<ClosedSite?>(null)
+
+    /** The app whose stop page was left, and [at] what time of day. */
+    data class Left(val pkg: String, val at: Long)
+
+    var left: Left? = null
+        private set
+
+    /** Call when the person leaves the stop page, before opening the home screen. */
+    fun leave() {
+        closedSite.value = null
+        left = current.value?.let { Left(it.pkg, System.currentTimeMillis()) }
+    }
 
     /** Lets an app that asks first open, for as long as was chosen. */
     fun openFor(minutes: Int) {
