@@ -30,6 +30,22 @@ fun openHomeScreen(context: Context) {
     )
 }
 
+/** What Compose needs from an activity, for a window that doesn't have one. */
+internal class OverlayOwner : SavedStateRegistryOwner {
+    private val registry = LifecycleRegistry(this)
+    private val savedState = SavedStateRegistryController.create(this).apply { performRestore(null) }
+    override val lifecycle: Lifecycle get() = registry
+    override val savedStateRegistry get() = savedState.savedStateRegistry
+
+    fun start() {
+        registry.currentState = Lifecycle.State.RESUMED
+    }
+
+    fun stop() {
+        registry.currentState = Lifecycle.State.DESTROYED
+    }
+}
+
 /**
  * The stop page as a window over the blocked app. Some phones, OnePlus among them, won't let a
  * background app open an activity even when Display over other apps is allowed, so [BlockActivity]
@@ -40,13 +56,13 @@ fun openHomeScreen(context: Context) {
 class StopOverlay(private val context: Context) {
     private val windowManager = context.getSystemService(WindowManager::class.java)
     private var view: View? = null
-    private var owner: Owner? = null
+    private var owner: OverlayOwner? = null
 
     val isShowing: Boolean get() = view != null
 
     fun show() {
         if (isShowing) return
-        val newOwner = Owner()
+        val newOwner = OverlayOwner()
         val newView = object : FrameLayout(context) {
             // From Android 16 a window hears about Back this way, and no longer as a key.
             override fun onAttachedToWindow() {
@@ -113,22 +129,6 @@ class StopOverlay(private val context: Context) {
         // In this order, because being on display is what allows opening the home screen.
         openHomeScreen(context)
         hide()
-    }
-
-    /** What Compose needs from an activity, for a window that doesn't have one. */
-    private class Owner : SavedStateRegistryOwner {
-        private val registry = LifecycleRegistry(this)
-        private val savedState = SavedStateRegistryController.create(this).apply { performRestore(null) }
-        override val lifecycle: Lifecycle get() = registry
-        override val savedStateRegistry get() = savedState.savedStateRegistry
-
-        fun start() {
-            registry.currentState = Lifecycle.State.RESUMED
-        }
-
-        fun stop() {
-            registry.currentState = Lifecycle.State.DESTROYED
-        }
     }
 
     private companion object {

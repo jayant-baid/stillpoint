@@ -18,6 +18,8 @@ object BlockGate {
         val since: Long,
         /** Whether the app is in a window that stays open over the stop page, so it has to be closed by hand. */
         val floating: Boolean = false,
+        /** How long the app was used today. */
+        val usedMinutes: Int = 0,
     )
 
     val current = MutableStateFlow<Info?>(null)
@@ -37,7 +39,9 @@ object BlockGate {
     /** Call when the person leaves the stop page, before opening the home screen. */
     fun leave() {
         closedSite.value = null
-        left = current.value?.let { Left(it.pkg, System.currentTimeMillis()) }
+        val info = current.value ?: return
+        left = Left(info.pkg, System.currentTimeMillis())
+        if (info.reason is BlockReason.Pause) Store.refuse(info.pkg)
     }
 
     /** Lets an app that asks first open, for as long as was chosen. */

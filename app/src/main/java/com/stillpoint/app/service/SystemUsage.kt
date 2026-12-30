@@ -85,8 +85,8 @@ object SystemUsage {
             val day = LocalDate.parse(today).minusDays(back)
             val from = Store.dayStartMs(day.toString())
             val to = Store.dayStartMs(day.plusDays(1).toString())
-            val total = read(context, from, to, exempt).values.sum()
-            if (total > 0) Store.recordDay(day.toString(), total)
+            val usage = read(context, from, to, exempt)
+            if (usage.isNotEmpty()) Store.recordDay(day.toString(), usage)
         }
     }
 

@@ -6,8 +6,12 @@ data class UsageLedger(
     val usageMs: Map<String, Long> = emptyMap(),
     /** How many times each app that asks first was opened. */
     val opens: Map<String, Int> = emptyMap(),
+    /** How many times each of those was left alone after all. */
+    val refusals: Map<String, Int> = emptyMap(),
     /** How many times each grayscale app was shown in colour for a while. */
     val pauses: Map<String, Int> = emptyMap(),
+    /** Limits whose warning was already given, as [Warnings] names them. */
+    val warned: Set<String> = emptySet(),
 ) {
     fun forDay(today: String): UsageLedger = if (today == day) this else UsageLedger(today)
 
@@ -26,6 +30,11 @@ data class UsageLedger(
     fun opened(pkg: String, today: String): UsageLedger {
         val current = forDay(today)
         return current.copy(opens = current.opens + (pkg to (current.opens[pkg] ?: 0) + 1))
+    }
+
+    fun refused(pkg: String, today: String): UsageLedger {
+        val current = forDay(today)
+        return current.copy(refusals = current.refusals + (pkg to (current.refusals[pkg] ?: 0) + 1))
     }
 
     fun paused(pkg: String, today: String): UsageLedger {

@@ -109,4 +109,25 @@ class AdultFilterTest {
         assertEquals(Config(blockAdultSites = true), asked.withAdultOffCancelled())
         assertEquals(Config(), Config().withAdultOffRequested(now = 1_000L))
     }
+
+    @Test
+    fun `understands searches in Hindi`() {
+        blocks(
+            "google.com/search?q=%E0%A4%B8%E0%A5%87%E0%A4%95%E0%A5%8D%E0%A4%B8%E0%A5%80+%E0%A4%B5%E0%A5%80%E0%A4%A1%E0%A4%BF%E0%A4%AF%E0%A5%8B",
+            "google.com/search?q=पोर्न", "google.com/search?q=desi+chudai", "google.com/search?q=सेक्स",
+        )
+        allows("google.com/search?q=पोर्न की लत", "google.com/search?q=सेक्स एजुकेशन", "google.com/search?q=मौसम", "google.com/search?q=हिंदी वीडियो")
+    }
+
+    @Test
+    fun `a bare search for sex is closed, and questions about it aren't`() {
+        blocks("google.com/search?q=sex", "duckduckgo.com/?q=Sexy+", "google.com/search?q=desi+sex")
+        allows("google.com/search?q=sex+ratio+in+india", "google.com/search?q=safe+sex", "google.com/search?q=opposite+sex+friendship")
+    }
+
+    @Test
+    fun `closes Reddit's adult communities, and leaves the rest and those for quitting`() {
+        blocks("reddit.com/r/nsfw", "www.reddit.com/r/gonewild/top?t=day", "old.reddit.com/r/bestporn/", "reddit.com/r/NSFW_GIF/")
+        allows("reddit.com/r/pornfree", "reddit.com/r/quittingporn", "reddit.com/r/NoFap", "reddit.com/r/india", "reddit.com/", "example.com/r/nsfw")
+    }
 }

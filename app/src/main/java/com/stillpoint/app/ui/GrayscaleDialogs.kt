@@ -9,6 +9,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -17,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.stillpoint.app.core.FREE_PAUSES
@@ -61,13 +63,21 @@ fun PuzzleDialog(
     }
 
     // Leaving for a calculator or a chatbot means a different puzzle on the way back.
-    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+    fun left() {
         run = run.restarted()
         answer = ""
         message = if (puzzles > 1) "You left, so it's back to puzzle 1." else "You left, so here's a new puzzle."
     }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { left() }
 
     Popup(onDismiss) {
+        // One in a floating window doesn't stop this page, but using it takes the focus away.
+        val focused = LocalWindowInfo.current.isWindowFocused
+        var wasFocused by remember { mutableStateOf(false) }
+        LaunchedEffect(focused) {
+            if (wasFocused && !focused) left()
+            wasFocused = focused
+        }
         Text(title, style = MaterialTheme.typography.titleMedium)
         Muted(
             if (puzzles > 1) {

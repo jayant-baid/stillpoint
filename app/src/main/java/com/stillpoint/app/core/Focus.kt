@@ -14,6 +14,10 @@ data class FocusSchedule(
     val days: Set<Int>,
     /** When a run of it was last ended early. That run stays ended, and later ones start as usual. */
     val endedAt: Long = 0L,
+    /** When the run going on now ends, fixed as it starts, so that another time zone can't end it. */
+    val heldUntil: Long = 0L,
+    /** Apps it blocks instead of the usual ones, or empty for those. */
+    val apps: Set<String> = emptySet(),
 ) {
     val isValid: Boolean get() = name.isNotBlank() && days.isNotEmpty() && startMinute != endMinute
 }
@@ -23,10 +27,13 @@ data class Focus(val name: String, val until: Long, val strict: Boolean)
 
 object FocusEngine {
     const val MAX_MINUTES = 240
+    private const val DAY_MS = 24 * 60 * 60 * 1_000L
 
     /** When [schedule]'s current run ends, or null if it isn't running or was ended early. */
     fun runningUntil(schedule: FocusSchedule, nowMs: Long, zone: ZoneId = ZoneId.systemDefault()): Long? {
         if (!schedule.isValid) return null
+        // No run lasts a day. One further off means the clock was wrong when it was fixed.
+        if (schedule.heldUntil - nowMs in 1..DAY_MS) return schedule.heldUntil
         fun at(date: LocalDate, minute: Int): Long =
             date.atTime(minute / 60, minute % 60).atZone(zone).toInstant().toEpochMilli()
 
@@ -42,10 +49,18 @@ object FocusEngine {
     }
 
     /** The session running now, or null. With several at once, the one that ends last. */
-    fun current(config: Config, nowMs: Long, zone: ZoneId = ZoneId.systemDefault()): Focus? {
-        if (config.focusApps.isEmpty()) return null
-        val manual = config.focusUntil.takeIf { it > nowMs }
+    fun current(config: Config, nowMs: Long, zone: ZoneId = ZoneId.systemDefault()): Focus? =
+        session(config, nowMs, zone) { it.isNotEmpty() }
+
+    /** The same, of the sessions that keep [pkg] closed. */
+    fun blocking(pkg: String, config: Config, nowMs: Long, zone: ZoneId = ZoneId.systemDefault()): Focus? =
+        session(config, nowMs, zone) { pkg in it }
+
+    /** The session that ends last, of those whose apps are [wanted]. */
+    private fun session(config: Config, nowMs: Long, zone: ZoneId, wanted: (Set<String>) -> Boolean): Focus? {
+        val manual = config.focusUntil.takeIf { it > nowMs && wanted(config.focusApps) }
         val scheduled = config.focusSchedules
+            .filter { wanted(config.appsOf(it)) }
             .mapNotNull { schedule -> runningUntil(schedule, nowMs, zone)?.let { schedule.name to it } }
             .maxByOrNull { it.second }
         val strict = manual != null && config.focusStrict
@@ -55,6 +70,15 @@ object FocusEngine {
             else -> Focus(scheduled.first, scheduled.second, strict)
         }
     }
+}
+
+/** Fixes the end of every scheduled run going on now. Returns this same object when there's nothing to fix. */
+fun Config.withRunsHeld(nowMs: Long, zone: ZoneId = ZoneId.systemDefault()): Config {
+    val held = focusSchedules.map { schedule ->
+        val until = FocusEngine.runningUntil(schedule, nowMs, zone)
+        if (until == null || until == schedule.heldUntil) schedule else schedule.copy(heldUntil = until)
+    }
+    return if (held == focusSchedules) this else copy(focusSchedules = held)
 }
 
 /** Starts a session. One that's already running from the button can't be replaced. */
@@ -73,7 +97,7 @@ fun Config.withFocusEnded(nowMs: Long, zone: ZoneId = ZoneId.systemDefault()): C
         focusUntil = 0L,
         focusStrict = false,
         focusSchedules = focusSchedules.map {
-            if (FocusEngine.runningUntil(it, nowMs, zone) != null) it.copy(endedAt = nowMs) else it
+            if (FocusEngine.runningUntil(it, nowMs, zone) != null) it.copy(endedAt = nowMs, heldUntil = 0L) else it
         },
     )
 }
@@ -83,6 +107,29 @@ fun Config.withFocusAppToggled(pkg: String, nowMs: Long, zone: ZoneId = ZoneId.s
     pkg !in focusApps -> copy(focusApps = focusApps + pkg)
     FocusEngine.current(this, nowMs, zone) != null -> this
     else -> copy(focusApps = focusApps - pkg)
+}
+
+/** The apps [schedule] keeps closed. */
+fun Config.appsOf(schedule: FocusSchedule): Set<String> = schedule.apps.ifEmpty { focusApps }
+
+/**
+ * Adds an app to the schedule [id] or takes it away, starting from the usual ones. While it runs, apps can
+ * only be added. The last one stays, as a schedule with none would go back to the usual ones.
+ */
+fun Config.withScheduleAppToggled(id: String, pkg: String, nowMs: Long, zone: ZoneId = ZoneId.systemDefault()): Config {
+    val schedule = focusSchedules.firstOrNull { it.id == id } ?: return this
+    val apps = appsOf(schedule)
+    val changed = if (pkg in apps) apps - pkg else apps + pkg
+    val running = FocusEngine.runningUntil(schedule, nowMs, zone) != null
+    if (changed.isEmpty() || (running && pkg in apps)) return this
+    return copy(focusSchedules = focusSchedules.map { if (it.id == id) it.copy(apps = changed) else it })
+}
+
+/** Has the schedule [id] block the usual apps again, unless it's running. */
+fun Config.withUsualScheduleApps(id: String, nowMs: Long, zone: ZoneId = ZoneId.systemDefault()): Config {
+    val schedule = focusSchedules.firstOrNull { it.id == id } ?: return this
+    if (schedule.apps.isEmpty() || FocusEngine.runningUntil(schedule, nowMs, zone) != null) return this
+    return copy(focusSchedules = focusSchedules.map { if (it.id == id) it.copy(apps = emptySet()) else it })
 }
 
 /** Adds or replaces a schedule. One that is running can't change until it ends. */

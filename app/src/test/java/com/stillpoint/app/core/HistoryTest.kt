@@ -59,4 +59,36 @@ class HistoryTest {
         assertTrue(ledger.forDay("2026-12-23").opens.isEmpty())
         assertEquals(UsageLedger("d"), Codec.decodeLedger("""{"day":"d","usageMs":{}}"""))
     }
+
+    @Test
+    fun `each app's time is kept for four weeks, and only ever rises`() {
+        fun date(n: Long) = java.time.LocalDate.parse("2026-11-01").plusDays(n).toString()
+        var days = emptyList<DayRecord>()
+        for (n in 0L..29L) days = History.record(days, DayRecord(date(n), hour, 0, mapOf("yt" to hour)))
+        assertEquals(30, days.size)
+        assertEquals(listOf(true, true), days.take(2).map { it.apps.isEmpty() })
+        assertEquals(28, days.count { it.apps.isNotEmpty() })
+        assertEquals(days, Codec.decodeHistory(Codec.encodeHistory(days)))
+
+        days = History.record(days, DayRecord(date(29), hour, 0, mapOf("yt" to hour / 2, "insta" to hour)))
+        assertEquals(mapOf("yt" to hour, "insta" to hour), days.last().apps)
+    }
+
+    @Test
+    fun `an app's week has only the days it's known for`() {
+        val old = DayRecord("2026-12-20", 5 * hour, 0)
+        val days = listOf(old, DayRecord("2026-12-21", hour, 0, mapOf("yt" to hour)), DayRecord("2026-12-22", hour, 0, mapOf("x" to hour)))
+        assertEquals(listOf("2026-12-21" to hour, "2026-12-22" to 0L), AppWeek.of(days, "yt"))
+        assertEquals(hour / 2, AppWeek.averageMs(days, "yt"))
+        assertEquals(null, AppWeek.averageMs(listOf(old), "yt"))
+        assertEquals(old, Codec.decodeHistory("""[{"day":"2026-12-20","totalMs":${5 * hour},"goal":0}]""").single())
+    }
+
+    @Test
+    fun `a suggested limit is a quarter below the average, in steps of five`() {
+        assertEquals(55, AppWeek.suggestedLimit(76 * 60_000L))
+        assertEquals(15, AppWeek.suggestedLimit(20 * 60_000L))
+        assertEquals("hardly used", null, AppWeek.suggestedLimit(19 * 60_000L))
+        assertEquals(240, AppWeek.suggestedLimit(10 * hour))
+    }
 }

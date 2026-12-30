@@ -36,7 +36,7 @@
         android:name="android.permission.PACKAGE_USAGE_STATS"
         tools:ignore="ProtectedPermissions" />
 
-    <!-- Lets the stop screen open from the background when a limit runs out. -->
+    <!-- Shows the stop screen when a limit runs out, and a note shortly before. -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
     <!-- Keeps counting running, and restarts it after the phone restarts. -->

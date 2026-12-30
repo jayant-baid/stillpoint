@@ -2,13 +2,14 @@ package com.stillpoint.app.core
 
 import java.time.LocalDate
 
-/** A finished day. [goalMinutes] is the goal it had, or 0 for none. */
-data class DayRecord(val day: String, val totalMs: Long, val goalMinutes: Int) {
+/** A finished day. [goalMinutes] is the goal it had, or 0 for none. [apps] is kept only for a few weeks. */
+data class DayRecord(val day: String, val totalMs: Long, val goalMinutes: Int, val apps: Map<String, Long> = emptyMap()) {
     val metGoal: Boolean get() = goalMinutes > 0 && totalMs <= goalMinutes * 60_000L
 }
 
 object History {
     private const val KEEP_DAYS = 400
+    private const val KEEP_APPS_DAYS = 28
 
     /**
      * Adds a day, or raises what's already known about it. Time is never lowered, and a day keeps the
@@ -22,10 +23,14 @@ object History {
             old.copy(
                 totalMs = maxOf(old.totalMs, new.totalMs),
                 goalMinutes = if (old.goalMinutes > 0) old.goalMinutes else new.goalMinutes,
+                apps = (old.apps.keys + new.apps.keys).associateWith { maxOf(old.apps[it] ?: 0L, new.apps[it] ?: 0L) },
             )
         }
         if (merged == old) return days
-        return (days.filterNot { it.day == new.day } + merged).sortedBy { it.day }.takeLast(KEEP_DAYS)
+        val kept = (days.filterNot { it.day == new.day } + merged).sortedBy { it.day }.takeLast(KEEP_DAYS)
+        return kept.mapIndexed { index, day ->
+            if (index < kept.size - KEEP_APPS_DAYS && day.apps.isNotEmpty()) day.copy(apps = emptyMap()) else day
+        }
     }
 
     /** Days in a row that met their goal, up to yesterday. Today isn't over, so it doesn't count. */

@@ -3,6 +3,11 @@
     <string name="app_name">Stillpoint</string>
     <string name="notification_channel">Running in the background</string>
     <string name="notification_title">Counting app time</string>
+    <plurals name="warning_title">
+        <item quantity="one">%1$d minute left on %2$s</item>
+        <item quantity="other">%1$d minutes left on %2$s</item>
+    </plurals>
+    <string name="warning_text">Then it\'s done until %1$s.</string>
     <string name="site_block_summary">Closes adult sites in your browsers</string>
     <string name="site_block_description">Stillpoint reads the address bar in Chrome, Edge, Brave and JioSphere, and closes the page if it is an adult site. To find a browser in a floating window, it sees which app each open window belongs to. It doesn\'t read the page, what you type, or what is in any other app, and nothing is saved or sent.</string>
     <string name="grayscale_mode">Stillpoint grayscale</string>

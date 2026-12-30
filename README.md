@@ -23,17 +23,25 @@ tracking.
 - **Per-app grayscale:** pick apps from a list. The screen turns gray while one of them is open and
   goes back to normal colours about a second after you switch away.
 - **Focus sessions:** block the apps you choose for 15 minutes to 2 hours, or on a schedule such as
-  work or before bed. Ending early takes a puzzle, or isn't possible at all with "No way out".
-- **Ask before opening:** chosen apps make you wait 10 seconds, show how often you've opened them
-  today, then ask how long you want. When that time is up they ask again.
+  work or before bed. Ending early takes a puzzle, or isn't possible at all with "No way out". Each
+  schedule can block its own apps.
+- **Ask before opening:** chosen apps make you wait 10 seconds, or up to a minute the more often you open
+  them, show how often you've opened them and said no today, then ask how long you want. When that time
+  is up they ask again.
 - **Daily goal and streak:** set the most time you want in apps each day, and see how many days in a
   row you've met it, with the last 7 days listed.
+- **Each app's week:** its last 7 days and average when you set a limit, with a suggestion about a
+  quarter lower.
 - **Adult site blocking:** adult sites and searches close as soon as they open in Chrome, Edge, Brave or
   JioSphere. Stillpoint reads the address bar and checks it against a list on the phone. No VPN, no DNS
   changes and no computer. Switching it off takes 48 hours, and one tap keeps it on if you change your mind.
 - **Hard to switch off on impulse:** turning all grayscale off takes a maths puzzle. Switching one app
   off asks whether to pause it for a few minutes, after which it comes back by itself, or, after a puzzle, for good.
   Two short pauses of each app a day are free. More, or longer than 30 minutes, take a puzzle.
+- **Backup and restore:** save your rules and history to a file, and bring them back after reinstalling.
+  Restoring only works while nothing is set up, so an old backup can't loosen your rules.
+- **A warning before time runs out:** a short, silent note at the top of the screen 5 minutes before a
+  limit ends, once a day for each. Limits of 10 minutes or less warn 1 minute before. Optional.
 - **Your own reset time:** limits reset at midnight by default, or any minute you choose. With a
   6:00 AM reset, an app you used up at 11 PM stays blocked until 6:00 AM.
 - **Optional lock:** while it's on, limits can only be made stricter, and once one runs out it can't be
@@ -102,7 +110,7 @@ This app asks for trust, so here is exactly what it does with it.
 | Permission | Why | Limit on it |
 |---|---|---|
 | Usage access (`PACKAGE_USAGE_STATS`) | Shows which app is in front, about once a second, so it can count time and apply your rules | Reveals which apps you open and when, but not what's inside them |
-| Display over other apps (`SYSTEM_ALERT_WINDOW`) | Lets the stop screen cover an app whose limit has run out | Used only for Stillpoint's own stop screen |
+| Display over other apps (`SYSTEM_ALERT_WINDOW`) | Lets the stop screen cover an app whose limit has run out, and shows a note shortly before | Used only for Stillpoint's own stop screen and that note |
 | `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE`, `RECEIVE_BOOT_COMPLETED` | Keep counting running, including after a restart | The restart receiver does nothing except start the counting service |
 | Accessibility (optional) | Closes adult sites | Limited to four browsers in [`site_block_service.xml`](app/src/main/res/xml/site_block_service.xml), and to their address bar in [`SiteBlockService`](app/src/main/java/com/stillpoint/app/service/SiteBlockService.kt) |
 | Do Not Disturb access, `ACCESS_NOTIFICATION_POLICY` (optional, Android 15 and newer) | Turns the screen gray | Used only for one mode that takes the colour away and lets every notification through, in [`GrayscaleMode`](app/src/main/java/com/stillpoint/app/service/GrayscaleMode.kt) |
@@ -119,7 +127,7 @@ The [privacy policy](docs/privacy-policy.md) says the same in plain words.
   browser in a floating window or split screen it goes through the open windows, and of any other app's
   window it reads only which app it is.
 - **Your data stays on the phone.** Limits and usage are stored only in the app's private storage,
-  and are excluded from cloud backup and device transfer.
+  and are excluded from cloud backup and device transfer. A backup file is made only if you ask for one.
 - **Almost nothing to call into.** Other apps can open the launcher screen and nothing else. The
   restart receiver is exported only because Android requires it, for system broadcasts other apps
   can't send.
@@ -142,8 +150,8 @@ adb shell pm revoke com.stillpoint.app android.permission.WRITE_SECURE_SETTINGS
   Android gets from the network. After a restart without a connection, time carries on from where it was, so
   limits can reset late until the phone is online. Before Android 13 Stillpoint can't ask for that time, so
   a clock changed by hand is only noticed until the phone restarts.
-- Raising or removing a limit that has run out takes a puzzle, even without the lock. So does changing the
-  reset time then.
+- Raising or removing a limit takes a puzzle once only a fifth of it, or 5 minutes, is left, even without
+  the lock. So does changing the reset time then.
 - A blocked app or a grayscale change can take about a second to apply after you switch apps.
 - This is a tool for self-control, not a parental control. Removing Usage access stops all limits,
   even with the lock on.

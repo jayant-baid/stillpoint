@@ -10,8 +10,8 @@ object LimitEngine {
     /**
      * What should happen while [pkg] is in the foreground. A null [pkg] means no app is known to
      * be open. [exempt] apps (this app, the home screen) can never be blocked or turned gray.
-     * [focus] is the session running now, [openUntil] how long each app that asks first was opened
-     * for, and [opens] how often it was opened today.
+     * [focus] is the session keeping it closed now, [openUntil] how long each app that asks first was opened
+     * for, [opens] how often it was opened today, and [refusals] how often it wasn't, after being asked.
      */
     fun decide(
         pkg: String?,
@@ -22,12 +22,14 @@ object LimitEngine {
         focus: Focus? = null,
         openUntil: Map<String, Long> = emptyMap(),
         opens: Map<String, Int> = emptyMap(),
+        refusals: Map<String, Int> = emptyMap(),
     ): Decision {
         if (pkg == null || pkg in exempt) return Decision(block = null, grayscale = false)
         // A limit lasts longest, so it's the one to tell about. Asking first comes last.
         val block = blockReason(pkg, config, usageMs)
-            ?: focus?.takeIf { pkg in config.focusApps }?.let { BlockReason.InFocus(it) }
-            ?: BlockReason.Pause(opens[pkg] ?: 0).takeIf { pkg in config.pauseApps && nowMs >= (openUntil[pkg] ?: 0L) }
+            ?: focus?.let { BlockReason.InFocus(it) }
+            ?: BlockReason.Pause(opens[pkg] ?: 0, refusals[pkg] ?: 0)
+                .takeIf { pkg in config.pauseApps && nowMs >= (openUntil[pkg] ?: 0L) }
         return Decision(
             block = block,
             grayscale = config.grayscaleEnabled && config.isGrayApp(pkg, nowMs),
@@ -58,24 +60,31 @@ object LimitEngine {
     }
 
     /**
-     * Whether giving [pkg] a limit of [minutes], or none for null, would loosen one that has run out. That
-     * takes a puzzle even without the lock, since it's the moment a limit is there for.
+     * Whether giving [pkg] a limit of [minutes], or none for null, would loosen one that has run out or
+     * is about to. That takes a puzzle even without the lock, since it's the moment a limit is there for.
      */
-    fun loosensUsedUp(pkg: String, minutes: Int?, config: Config, usageMs: Map<String, Long>): Boolean {
+    fun loosensSpent(pkg: String, minutes: Int?, config: Config, usageMs: Map<String, Long>): Boolean {
         val current = config.appLimits[pkg] ?: return false
-        return (usageMs[pkg] ?: 0L) >= current * MS_PER_MINUTE && (minutes == null || minutes > current)
+        return isSpent(current, usageMs[pkg] ?: 0L) && (minutes == null || minutes > current)
     }
 
     /** The same for the group [id], which would become [saved], or be deleted for null. */
-    fun loosensUsedUpGroup(id: String, saved: LimitGroup?, config: Config, usageMs: Map<String, Long>): Boolean {
+    fun loosensSpentGroup(id: String, saved: LimitGroup?, config: Config, usageMs: Map<String, Long>): Boolean {
         val current = config.groups.firstOrNull { it.id == id } ?: return false
-        return groupUsageMs(current, usageMs) >= current.minutes * MS_PER_MINUTE &&
+        return isSpent(current.minutes, groupUsageMs(current, usageMs)) &&
             (saved == null || saved.minutes > current.minutes || !saved.packages.containsAll(current.packages))
     }
 
-    /** Whether any limit has run out today, locked or not. */
-    fun anyUsedUp(config: Config, usageMs: Map<String, Long>): Boolean =
-        anyLocked(config.copy(lockExhausted = true), usageMs)
+    /** Whether any limit has run out today or is about to, locked or not. */
+    fun anySpent(config: Config, usageMs: Map<String, Long>): Boolean =
+        config.appLimits.any { (pkg, minutes) -> isSpent(minutes, usageMs[pkg] ?: 0L) } ||
+            config.groups.any { isSpent(it.minutes, groupUsageMs(it, usageMs)) }
+
+    /** From when the bar turns to the signal colour, or the warning comes if that's sooner. */
+    private fun isSpent(minutes: Int, usedMs: Long): Boolean {
+        val left = minutes * MS_PER_MINUTE - usedMs
+        return left <= maxOf(minutes * MS_PER_MINUTE / 5, Warnings.leadMinutes(minutes) * MS_PER_MINUTE)
+    }
 
     /** While true, the lock setting itself stays on, or switching it off would undo every lock. */
     fun anyLocked(config: Config, usageMs: Map<String, Long>): Boolean =

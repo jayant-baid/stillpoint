@@ -21,9 +21,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
 import com.stillpoint.app.core.BlockReason
+import com.stillpoint.app.core.askWaitMs
 import com.stillpoint.app.core.formatClock
 import com.stillpoint.app.core.formatCountdown
 import com.stillpoint.app.core.formatMinutes
+import com.stillpoint.app.core.formatOpened
+import com.stillpoint.app.core.formatTimes
 import com.stillpoint.app.ui.ChoiceRow
 import com.stillpoint.app.ui.InkButton
 import com.stillpoint.app.ui.Muted
@@ -33,8 +36,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
-/** How long an app that asks first makes you wait. */
-private const val PAUSE_MS = 10_000L
 private val OpenMinutes = listOf(5, 10, 15, 30)
 
 /**
@@ -109,7 +110,7 @@ internal fun StopPage(info: BlockGate.Info, onLeave: () -> Unit, onOpen: (minute
                 "Stillpoint can't check sites in this browser, so it doesn't open while adult sites are blocked.",
             )
             is BlockReason.Pause -> {
-                PauseMessage(info, reason.opens, onLeave, onOpen)
+                PauseMessage(info, reason, onLeave, onOpen)
                 return@Column
             }
         }
@@ -120,10 +121,16 @@ internal fun StopPage(info: BlockGate.Info, onLeave: () -> Unit, onOpen: (minute
 
 /** A moment to think, then how long to open for. Not opening is always the easier choice. */
 @Composable
-private fun PauseMessage(info: BlockGate.Info, opens: Int, onLeave: () -> Unit, onOpen: (minutes: Int) -> Unit) {
-    val left by produceState(PAUSE_MS, info.pkg, info.since) {
+private fun PauseMessage(
+    info: BlockGate.Info,
+    reason: BlockReason.Pause,
+    onLeave: () -> Unit,
+    onOpen: (minutes: Int) -> Unit,
+) {
+    val wait = askWaitMs(reason.opens)
+    val left by produceState(wait, info.pkg, info.since) {
         while (true) {
-            value = (info.since + PAUSE_MS - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
+            value = (info.since + wait - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
             if (value == 0L) break
             delay(200)
         }
@@ -135,11 +142,8 @@ private fun PauseMessage(info: BlockGate.Info, opens: Int, onLeave: () -> Unit, 
     )
     Message(
         "Open ${info.appLabel}?",
-        when (opens) {
-            0 -> "You haven't opened it today."
-            1 -> "You've opened it once today."
-            else -> "You've opened it $opens times today."
-        },
+        formatOpened(reason.opens, info.usedMinutes) +
+            if (reason.refusals > 0) " You've said no ${formatTimes(reason.refusals)}." else "",
     )
     if (left == 0L) {
         Muted("Open it for", Modifier.padding(bottom = 8.dp))

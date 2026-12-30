@@ -157,10 +157,10 @@ private fun GroupEditor(
     val shown = ordered.matching(query)
     val isNew = group.id.isEmpty()
     val strict = config.lockExhausted && !isNew
-    // Waits for a puzzle when the limit has already run out.
+    // Waits for a puzzle when the limit has run out or is about to.
     var solving by remember { mutableStateOf<(() -> Unit)?>(null) }
     fun change(saved: LimitGroup?, apply: () -> Unit) {
-        if (LimitEngine.loosensUsedUpGroup(group.id, saved, config, Store.usageToday())) solving = apply else apply()
+        if (LimitEngine.loosensSpentGroup(group.id, saved, config, Store.usageToday())) solving = apply else apply()
     }
     val allowed = LimitEngine.canSaveGroup(group.copy(minutes = minutes, packages = selected), config, usage)
     BackHandler(onBack = onDone)

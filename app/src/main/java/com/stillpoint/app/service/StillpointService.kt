@@ -32,6 +32,7 @@ import com.stillpoint.app.core.BlockReason
 import com.stillpoint.app.core.FocusEngine
 import com.stillpoint.app.core.LimitEngine
 import com.stillpoint.app.core.OpenScreens
+import com.stillpoint.app.core.Warnings
 import com.stillpoint.app.core.browserBlock
 import com.stillpoint.app.core.formatResetTime
 import com.stillpoint.app.core.wantsSiteAccess
@@ -54,6 +55,7 @@ class StillpointService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private lateinit var grayscale: GrayscaleController
     private val overlay by lazy { StopOverlay(this) }
+    private val warning by lazy { WarningOverlay(this) }
     private var exempt: Set<String> = emptySet()
     private var browsers: Set<String> = emptySet()
     /** Apps opened since those two were read. One that wasn't could be a browser installed just now. */
@@ -76,7 +78,9 @@ class StillpointService : Service() {
             accrue()
             Store.endPauses()
             Store.endAdultBlockIfDue()
+            Store.holdFocusRuns()
             apply()
+            warn()
             val now = SystemClock.elapsedRealtime()
             if (now - lastRefresh >= REFRESH_INTERVAL_MS) {
                 lastRefresh = now
@@ -161,6 +165,7 @@ class StillpointService : Service() {
         BlockGate.closedSite.value = null
         BlockGate.current.value = null
         overlay.hide()
+        warning.hide()
         grayscale.set(false)
         super.onDestroy()
     }
@@ -258,13 +263,22 @@ class StillpointService : Service() {
         // The stop page pauses the app under it, which is still the one it's about.
         val stopped = BlockGate.current.value?.pkg?.takeIf { BlockGate.screenShowing }
         val apps = (screens.apps + listOfNotNull(stopped)).distinct()
-        val focus = FocusEngine.current(config, now)
         val small = screens.small
         // A closing app is one of these for a moment too, so only one that stays gets a stop page.
         val phoneNow = System.currentTimeMillis()
         val settled = small.filterValues { phoneNow - it !in 0 until SMALL_SETTLE_MS }.keys
         val decisions = (apps + small.keys).associateWith {
-            LimitEngine.decide(it, config, Store.usageToday(), now, exempt, focus, Store.openUntil, Store.opensToday())
+            LimitEngine.decide(
+                it,
+                config,
+                Store.usageToday(),
+                now,
+                exempt,
+                FocusEngine.blocking(it, config, now),
+                Store.openUntil,
+                Store.opensToday(),
+                Store.refusalsToday(),
+            )
         }
         // The whole screen turns gray. Android can't do it to one window.
         grayscale.set(decisions.values.any { it.grayscale })
@@ -295,12 +309,26 @@ class StillpointService : Service() {
                 block,
                 formatResetTime(config.resetMinute),
                 shown?.since ?: SystemClock.elapsedRealtime(),
+                usedMinutes = ((Store.usageToday()[pkg] ?: 0L) / 60_000L).toInt(),
                 floating = BlockGate.screenShowing && (screens.openedAt(pkg) != null || pkg in settled),
             )
+            warning.hide()
             showStopScreen()
         } else {
             BlockGate.current.value = null
         }
+    }
+
+    /** Tells of limits about to run out, once a day each. With several at once, of the closest. */
+    private fun warn() {
+        val config = Store.config.value
+        if (!config.warnBeforeLimit || BlockGate.current.value != null || !isUnlockedAndOn()) return
+        val apps = (screens.apps + screens.small.keys).filter { it !in exempt }
+        val due = Warnings.due(apps, config, Store.usageToday(), Store.warnedToday())
+        val closest = due.values.minByOrNull { it.leftMs } ?: return
+        // Not counted as given if it can't be shown, so it still comes once it can.
+        if (!Settings.canDrawOverlays(this)) return
+        if (warning.show(closest, labelOf(closest.pkg), formatResetTime(config.resetMinute))) Store.addWarned(due.keys)
     }
 
     /**

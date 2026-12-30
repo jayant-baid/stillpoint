@@ -36,12 +36,16 @@ object Codec {
                     put("end", schedule.endMinute)
                     put("days", JSONArray(schedule.days.toList()))
                     put("endedAt", schedule.endedAt)
+                    put("heldUntil", schedule.heldUntil)
+                    put("apps", JSONArray(schedule.apps.toList()))
                 })
             }
         })
         put("pauseApps", JSONArray(config.pauseApps.toList()))
         put("dailyGoalMinutes", config.dailyGoalMinutes)
         put("goalSince", config.goalSince)
+        put("warnBeforeLimit", config.warnBeforeLimit)
+        put("suggestLimit", config.suggestLimit)
     }.toString()
 
     fun decodeConfig(text: String): Config {
@@ -85,12 +89,17 @@ object Codec {
                     endMinute = schedule.getInt("end"),
                     // Versions before 0.13 kept one time for every schedule.
                     endedAt = schedule.optLong("endedAt", json.optLong("focusEndedAt", 0L)),
+                    heldUntil = schedule.optLong("heldUntil", 0L),
+                    apps = schedule.optJSONArray("apps")?.toStringSet().orEmpty(),
                     days = List(days.length()) { days.getInt(it) }.toSet(),
                 )
             },
             pauseApps = json.optJSONArray("pauseApps")?.toStringSet().orEmpty(),
             dailyGoalMinutes = json.optInt("dailyGoalMinutes", 0),
             goalSince = json.optString("goalSince", ""),
+            // Absent in settings saved before version 0.16.
+            warnBeforeLimit = json.optBoolean("warnBeforeLimit", true),
+            suggestLimit = json.optBoolean("suggestLimit", true),
         )
     }
 
@@ -98,19 +107,24 @@ object Codec {
         put("day", ledger.day)
         put("usageMs", JSONObject().apply { ledger.usageMs.forEach { (k, v) -> put(k, v) } })
         put("opens", JSONObject().apply { ledger.opens.forEach { (k, v) -> put(k, v) } })
+        put("refusals", JSONObject().apply { ledger.refusals.forEach { (k, v) -> put(k, v) } })
         put("pauses", JSONObject().apply { ledger.pauses.forEach { (k, v) -> put(k, v) } })
+        put("warned", JSONArray(ledger.warned.toList()))
     }.toString()
 
     fun decodeLedger(text: String): UsageLedger {
         val json = JSONObject(text)
         val usage = json.getJSONObject("usageMs")
         val opens = json.optJSONObject("opens") ?: JSONObject()
+        val refusals = json.optJSONObject("refusals") ?: JSONObject()
         val pauses = json.optJSONObject("pauses") ?: JSONObject()
         return UsageLedger(
             day = json.getString("day"),
             usageMs = usage.keys().asSequence().associateWith { usage.getLong(it) },
             opens = opens.keys().asSequence().associateWith { opens.getInt(it) },
+            refusals = refusals.keys().asSequence().associateWith { refusals.getInt(it) },
             pauses = pauses.keys().asSequence().associateWith { pauses.getInt(it) },
+            warned = json.optJSONArray("warned")?.toStringSet().orEmpty(),
         )
     }
 
@@ -127,14 +141,25 @@ object Codec {
     }
 
     fun encodeHistory(days: List<DayRecord>): String = JSONArray().apply {
-        days.forEach { put(JSONObject().put("day", it.day).put("totalMs", it.totalMs).put("goal", it.goalMinutes)) }
+        days.forEach { day ->
+            put(JSONObject().put("day", day.day).put("totalMs", day.totalMs).put("goal", day.goalMinutes).apply {
+                if (day.apps.isNotEmpty()) put("apps", JSONObject().apply { day.apps.forEach { (k, v) -> put(k, v) } })
+            })
+        }
     }.toString()
 
     fun decodeHistory(text: String): List<DayRecord> {
         val json = JSONArray(text)
         return List(json.length()) { i ->
             val day = json.getJSONObject(i)
-            DayRecord(day.getString("day"), day.getLong("totalMs"), day.getInt("goal"))
+            // Absent in days recorded before version 0.16.
+            val apps = day.optJSONObject("apps") ?: JSONObject()
+            DayRecord(
+                day.getString("day"),
+                day.getLong("totalMs"),
+                day.getInt("goal"),
+                apps.keys().asSequence().associateWith { apps.getLong(it) },
+            )
         }
     }
 

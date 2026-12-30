@@ -32,13 +32,16 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.stillpoint.app.core.AppWeek
 import com.stillpoint.app.core.Config
 import com.stillpoint.app.core.DayRecord
 import com.stillpoint.app.core.LimitEngine
+import com.stillpoint.app.core.formatMinutes
 import com.stillpoint.app.core.formatResetTime
 import com.stillpoint.app.core.formatUsage
 import com.stillpoint.app.data.Apps
 import com.stillpoint.app.data.InstalledApp
+import com.stillpoint.app.data.Store
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
@@ -101,12 +104,21 @@ fun TodayScreen(
     val shortUses = otherUses.count { (shownUsage[it.pkg] ?: 0L) < SHORT_USE_MS }
     val folded = shortUses > 1 && shortUses < otherUses.size
     val others = if (folded && !showShortUses) otherUses.dropLast(shortUses) else otherUses
+    // The app for fun that takes the most time, for someone without any limit yet.
+    val suggested = remember(loaded, history, config) {
+        if (!config.suggestLimit || config.appLimits.isNotEmpty() || config.groups.isNotEmpty()) return@remember null
+        loaded.filter { it.leisure }
+            .mapNotNull { app -> AppWeek.averageMs(history, app.pkg)?.let { app to it } }
+            .maxByOrNull { it.second }
+            ?.takeIf { AppWeek.suggestedLimit(it.second) != null }
+    }
     val longestUse = otherUses.firstOrNull()?.let { shownUsage[it.pkg] } ?: 0L
 
     LazyColumn(Modifier.fillMaxSize()) {
         item { PageHeader("Today", onSettings = onOpenSettings) }
         item { DayPanel(usage.values.sum(), lines.take(MAX_RINGS), formatResetTime(config.resetMinute)) }
         item { GoalCard(config, history, usage.values.sum(), onClick = { settingGoal = true }) }
+        if (suggested != null) item { FirstLimitCard(suggested.first, suggested.second, onClick = { editing = suggested.first }) }
         if (apps == null) {
             item { Muted("Loading your apps", Modifier.padding(PageGutter)) }
         }
@@ -163,6 +175,22 @@ fun TodayScreen(
 
     if (settingGoal) GoalSheet(config, onDone = { settingGoal = false })
     editing?.let { app -> EditLimit(app, config, usage, onDone = { editing = null }) }
+}
+
+/** Offers a first limit. Goes away for good once told to, or once there is one. */
+@Composable
+private fun FirstLimitCard(app: InstalledApp, averageMs: Long, onClick: () -> Unit) {
+    val limit = AppWeek.suggestedLimit(averageMs) ?: return
+    LinkCard(
+        "${app.label} takes ${formatUsage(averageMs)} a day",
+        "Set a daily limit? ${formatMinutes(limit)} would be a good start.",
+        onClick,
+    )
+    TextAction(
+        "Don't suggest limits",
+        { Store.updateConfig { it.copy(suggestLimit = false) } },
+        Modifier.padding(horizontal = PageGutter),
+    )
 }
 
 /**

@@ -1,6 +1,6 @@
 # Stillpoint privacy policy
 
-Last updated: 24 December 2026
+Last updated: 30 December 2026
 
 Stillpoint is an Android app that helps you use your phone less. It is made by Jayant Baid.
 
@@ -13,7 +13,7 @@ Everything below stays on your phone. Each is used only for the feature named.
 
 | What | Why | Kept? |
 |---|---|---|
-| Which apps you open, and for how long | To count time, stop an app when its limit runs out, and show your day | The time in each app today, how often you opened apps that ask first, and one total for each earlier day |
+| Which apps you open, and for how long | To count time, stop an app when its limit runs out, and show your day | The time in each app today, how often you opened apps that ask first or chose not to, the time in each app for the last four weeks, and one total for each day before that |
 | The apps you can open on your phone | So you can choose which to limit, block or turn gray | Only the ones you choose |
 | The web address in the address bar of Chrome, Edge, Brave and JioSphere | To close adult sites, only if you turn on Block adult sites | Never |
 | Your limits, groups, schedules and settings | To do what you set up | Yes, until you change them |
@@ -33,13 +33,15 @@ working.
 ## Other permissions
 
 - **Usage access** shows which app is open, so time can be counted.
-- **Display over other apps** lets the stop page cover an app that is out of time.
+- **Display over other apps** lets the stop page cover an app that is out of time, and shows a
+  short note before that.
 - **Do Not Disturb access** is used only to turn the screen gray. Your notifications aren't changed.
 
 ## Deleting your data
 
 Uninstall Stillpoint, or clear its storage in Android's settings, and everything it kept is gone. Its data
-is left out of Android's backups, so there is no copy anywhere else.
+is left out of Android's backups. The only copy anywhere else is a backup file, if you make one yourself in
+Settings. It goes where you choose, holds your rules and history, and can be read by anyone who opens it.
 
 ## Children
 

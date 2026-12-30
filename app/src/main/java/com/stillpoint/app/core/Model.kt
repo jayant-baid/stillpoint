@@ -44,6 +44,10 @@ data class Config(
     val dailyGoalMinutes: Int = 0,
     /** The day the goal was first set, or empty. */
     val goalSince: String = "",
+    /** Whether to say so shortly before a limit runs out. */
+    val warnBeforeLimit: Boolean = true,
+    /** Whether Today may suggest a first limit. */
+    val suggestLimit: Boolean = true,
 )
 
 /** Why an app is blocked. */
@@ -54,8 +58,8 @@ sealed interface BlockReason {
     /** A focus session is running. */
     data class InFocus(val focus: Focus) : BlockReason
 
-    /** Not blocked, but asks first. [opens] is how many times it was opened today. */
-    data class Pause(val opens: Int) : BlockReason
+    /** Not blocked, but asks first. [opens] is how many times it was opened today, [refusals] how often not. */
+    data class Pause(val opens: Int, val refusals: Int = 0) : BlockReason
 
     /** An adult site was open. The page is already closed. */
     data object AdultSite : BlockReason

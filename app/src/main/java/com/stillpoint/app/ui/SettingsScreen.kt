@@ -42,13 +42,14 @@ data class SetupState(
     val canShowStopScreen: Boolean,
     val grayscaleAllowed: Boolean,
     val grayscaleNeedsComputer: Boolean,
+    val batteryUnrestricted: Boolean,
     val developerOptionsOn: Boolean,
 ) {
     val stepsLeft: Int
-        get() = listOf(usageAccess, canShowStopScreen, grayscaleAllowed, !developerOptionsOn).count { !it }
+        get() = listOf(usageAccess, canShowStopScreen, grayscaleAllowed, batteryUnrestricted, !developerOptionsOn).count { !it }
 }
 
-private const val SETUP_STEPS = 4
+private const val SETUP_STEPS = 5
 private const val RESET_STEP = 15
 private const val MINUTES_PER_DAY = 24 * 60
 private val ResetPresets = listOf(0, 4 * 60, 6 * 60, 8 * 60)
@@ -68,6 +69,7 @@ fun SettingsScreen(
     onOpenUsageAccess: () -> Unit,
     onOpenDisplayOver: () -> Unit,
     onOpenGrayscaleAccess: () -> Unit,
+    onOpenAppInfo: () -> Unit,
     onOpenDeveloperOptions: () -> Unit,
     onCopyCommand: () -> Unit,
     onOpenPrivacyPolicy: () -> Unit,
@@ -75,7 +77,7 @@ fun SettingsScreen(
     showSetup: Boolean,
 ) {
     var pickingReset by remember { mutableStateOf(false) }
-    // Moving the reset closer would give a used-up limit its time back, so that takes a puzzle.
+    // Moving the reset closer would give a spent limit its time back, so that takes a puzzle.
     var earningReset by remember { mutableStateOf<Int?>(null) }
     // Starts open only when sent here to finish it, or while limits can't work yet.
     var setupOpen by rememberSaveable { mutableStateOf(showSetup || !setup.usageAccess || !setup.canShowStopScreen) }
@@ -132,9 +134,17 @@ fun SettingsScreen(
                 }
             }
             item {
-                val finished = setup.usageAccess && setup.canShowStopScreen && setup.grayscaleAllowed
                 SetupStep(
                     number = 4,
+                    title = "Keep it running",
+                    done = setup.batteryUnrestricted,
+                    body = "Some phones close apps to save battery, and then nothing is counted or stopped. In Stillpoint's app info, open Battery usage and let it run in the background without limits.",
+                ) { TextAction("Open app info", onOpenAppInfo) }
+            }
+            item {
+                val finished = setup.usageAccess && setup.canShowStopScreen && setup.grayscaleAllowed
+                SetupStep(
+                    number = 5,
                     title = "Turn Developer options off",
                     done = !setup.developerOptionsOn,
                     body = if (finished) {
@@ -149,6 +159,7 @@ fun SettingsScreen(
         }
 
         item { SectionLabel("Limits") }
+        item { WarningSwitch(config) }
         item {
             Row(
                 Modifier
@@ -179,11 +190,14 @@ fun SettingsScreen(
             }
         }
 
+        item { SectionLabel("Backup") }
+        item { BackupSection(config) }
+
         item { SectionLabel("Privacy and security") }
         item {
             Column(Modifier.card().fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp)) {
                 Fact("No internet access", "Stillpoint can't go online at all, and sends nothing.")
-                Fact("Stays on this phone", "Your limits and usage are stored only in this app, and are left out of backups.")
+                Fact("Stays on this phone", "Your limits and usage are stored only in this app, and are left out of Android's backups. A backup file is made only when you ask.")
                 Fact("Accessibility access, only for adult sites", "Optional. It reads the address bar in Chrome, Edge, Brave and JioSphere: not the page, what you type, or what is in any other app. To find a browser in a floating window, it sees which app each open window belongs to.")
                 Fact("Grayscale changes only the colour", "It uses Do Not Disturb access, or on older phones a permission given by computer. Notifications stay as they are.")
                 Fact("No VPN and no DNS changes", "Your connection isn't touched.")
@@ -199,7 +213,7 @@ fun SettingsScreen(
             current = config.resetMinute,
             onDismiss = { pickingReset = false },
             onSave = {
-                if (it != config.resetMinute && LimitEngine.anyUsedUp(config, Store.usageToday())) {
+                if (it != config.resetMinute && LimitEngine.anySpent(config, Store.usageToday())) {
                     earningReset = it
                 } else {
                     Store.setResetMinute(it)
@@ -210,7 +224,7 @@ fun SettingsScreen(
     }
     earningReset?.takeIf { !config.lockExhausted }?.let { minute ->
         PuzzleDialog(
-            title = "A limit has run out. Change when limits reset?",
+            title = "A limit is nearly spent. Change when limits reset?",
             keepLabel = "Keep ${formatResetTime(config.resetMinute)}",
             onSolved = {
                 Store.setResetMinute(minute)

@@ -22,7 +22,7 @@ before they could update from Play.
 >
 > - Daily limits for apps, or one shared limit for a group
 > - Focus sessions, by hand or on a schedule
-> - Ask before opening: a 10 second wait before the apps you open out of habit
+> - Ask before opening: a wait before the apps you open out of habit
 > - Grayscale for only the apps you choose
 > - Block adult sites in Chrome, Edge, Brave and JioSphere
 > - A daily goal with a streak

@@ -19,6 +19,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -34,6 +35,7 @@ import com.stillpoint.app.core.Config
 import com.stillpoint.app.core.Focus
 import com.stillpoint.app.core.FocusEngine
 import com.stillpoint.app.core.FocusSchedule
+import com.stillpoint.app.core.appsOf
 import com.stillpoint.app.core.formatClock
 import com.stillpoint.app.core.formatCountdown
 import com.stillpoint.app.core.formatMinutes
@@ -42,6 +44,8 @@ import com.stillpoint.app.core.withFocusAppToggled
 import com.stillpoint.app.core.withFocusEnded
 import com.stillpoint.app.core.withFocusStarted
 import com.stillpoint.app.core.withSchedule
+import com.stillpoint.app.core.withScheduleAppToggled
+import com.stillpoint.app.core.withUsualScheduleApps
 import com.stillpoint.app.core.withoutSchedule
 import com.stillpoint.app.data.InstalledApp
 import com.stillpoint.app.data.Store
@@ -74,7 +78,13 @@ private fun dayText(days: Set<Int>): String = when (days) {
 private fun timeText(minute: Int) = formatResetTime(minute).replaceFirstChar { it.uppercase() }
 
 @Composable
-fun FocusScreen(config: Config, onOpenSettings: () -> Unit, onOpenFocusApps: () -> Unit, onOpenPauseApps: () -> Unit) {
+fun FocusScreen(
+    config: Config,
+    onOpenSettings: () -> Unit,
+    onOpenFocusApps: () -> Unit,
+    onOpenPauseApps: () -> Unit,
+    onOpenScheduleApps: (id: String) -> Unit,
+) {
     var ending by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<FocusSchedule?>(null) }
     val now by produceState(Store.now()) {
@@ -109,16 +119,16 @@ fun FocusScreen(config: Config, onOpenSettings: () -> Unit, onOpenFocusApps: () 
             LinkCard(
                 title = "Ask before opening",
                 body = if (config.pauseApps.isEmpty()) {
-                    "Makes you wait 10 seconds, then choose how long to open an app for."
+                    "Makes you wait a moment, then choose how long to open an app for."
                 } else {
-                    "${count(config.pauseApps)} ${if (config.pauseApps.size == 1) "makes" else "make"} you wait 10 seconds, then choose how long."
+                    "${count(config.pauseApps)} ${if (config.pauseApps.size == 1) "makes" else "make"} you wait a moment, then choose how long."
                 },
                 onClick = onOpenPauseApps,
             )
         }
         item { SectionLabel("Schedules") }
         itemsIndexed(config.focusSchedules, key = { _, it -> it.id }) { index, schedule ->
-            val until = FocusEngine.runningUntil(schedule, now).takeIf { config.focusApps.isNotEmpty() }
+            val until = FocusEngine.runningUntil(schedule, now).takeIf { config.appsOf(schedule).isNotEmpty() }
             Row(
                 Modifier
                     .listRow(index, config.focusSchedules.size, if (until == null) ({ editing = schedule }) else null)
@@ -129,6 +139,10 @@ fun FocusScreen(config: Config, onOpenSettings: () -> Unit, onOpenFocusApps: () 
                 Column(Modifier.weight(1f)) {
                     Text(schedule.name, style = MaterialTheme.typography.bodyLarge)
                     Muted("${timeText(schedule.startMinute)} to ${timeText(schedule.endMinute)}. ${dayText(schedule.days)}")
+                    when {
+                        schedule.apps.isNotEmpty() -> Muted("Blocks ${count(schedule.apps)} of its own")
+                        config.focusApps.isEmpty() -> Muted("Blocks nothing until you choose apps")
+                    }
                 }
                 if (until != null) Muted("On now")
             }
@@ -153,7 +167,18 @@ fun FocusScreen(config: Config, onOpenSettings: () -> Unit, onOpenFocusApps: () 
             onDismiss = { ending = false },
         )
     }
-    editing?.let { ScheduleSheet(it, onDone = { editing = null }) }
+    editing?.let { schedule ->
+        ScheduleSheet(
+            schedule,
+            appsText = when {
+                schedule.apps.isNotEmpty() -> "Blocks ${count(schedule.apps)} of its own."
+                config.focusApps.isEmpty() -> "Blocks nothing until you choose apps."
+                else -> "Blocks your usual ${count(config.focusApps)}."
+            },
+            onOpenApps = { onOpenScheduleApps(schedule.id) },
+            onDone = { editing = null },
+        )
+    }
 }
 
 @Composable
@@ -239,7 +264,7 @@ private fun StartCard(config: Config, onChooseApps: () -> Unit) {
 }
 
 @Composable
-private fun ScheduleSheet(schedule: FocusSchedule, onDone: () -> Unit) {
+private fun ScheduleSheet(schedule: FocusSchedule, appsText: String, onOpenApps: () -> Unit, onDone: () -> Unit) {
     var draft by remember { mutableStateOf(schedule) }
     val isNew = schedule.id.isEmpty()
     BottomSheet(onDone) {
@@ -259,6 +284,12 @@ private fun ScheduleSheet(schedule: FocusSchedule, onDone: () -> Unit) {
                 draft.endMinute,
             ) { draft = draft.copy(endMinute = it) }
             DayRow(draft.days) { draft = draft.copy(days = it) }
+            if (isNew) {
+                Muted("Once saved, it can have its own apps to block.", Modifier.padding(top = 16.dp))
+            } else {
+                Muted(appsText, Modifier.padding(top = 16.dp))
+                TextAction("Choose its apps", onOpenApps)
+            }
             InkButton(
                 text = when {
                     draft.name.isBlank() -> "Name this schedule"
@@ -349,13 +380,41 @@ fun FocusAppsScreen(apps: List<InstalledApp>?, config: Config, onBack: () -> Uni
     )
 }
 
+/** Which apps the schedule [id] keeps closed, if not the usual ones. */
+@Composable
+fun ScheduleAppsScreen(id: String, apps: List<InstalledApp>?, config: Config, onBack: () -> Unit) {
+    val schedule = config.focusSchedules.firstOrNull { it.id == id }
+    if (schedule == null) {
+        LaunchedEffect(Unit) { onBack() }
+        return
+    }
+    val running = FocusEngine.runningUntil(schedule, Store.now()) != null
+    AppPicker(
+        title = "Apps for ${schedule.name}",
+        intro = when {
+            running -> "It's on now, so you can add apps but not take any away."
+            schedule.apps.isEmpty() -> "It blocks your usual focus apps. Change any to give it a list of its own."
+            else -> "It has its own list, separate from your usual focus apps."
+        },
+        apps = apps,
+        selected = config.appsOf(schedule),
+        onToggle = { app -> Store.updateConfig { it.withScheduleAppToggled(id, app.pkg, Store.now()) } },
+        onBack = onBack,
+        action = if (schedule.apps.isEmpty() || running) {
+            null
+        } else {
+            "Use your usual focus apps" to { Store.updateConfig { it.withUsualScheduleApps(id, Store.now()) } }
+        },
+    )
+}
+
 /** Which apps ask first. Taking one off the list takes a puzzle, as with grayscale. */
 @Composable
 fun PauseAppsScreen(apps: List<InstalledApp>?, config: Config, onBack: () -> Unit) {
     var removing by remember { mutableStateOf<InstalledApp?>(null) }
     AppPicker(
         title = "Ask before opening",
-        intro = "Opening one of these takes a 10 second wait. Then you choose for how long, and it asks again when that time is up.",
+        intro = "Opening one of these takes a 10 second wait, and longer the more often you open it in a day. Then you choose for how long, and it asks again when that time is up.",
         apps = apps,
         selected = config.pauseApps,
         onToggle = { app ->
@@ -388,6 +447,8 @@ private fun AppPicker(
     selected: Set<String>,
     onToggle: (InstalledApp) -> Unit,
     onBack: () -> Unit,
+    /** Another way to change the whole list, and what it's called. */
+    action: Pair<String, () -> Unit>? = null,
 ) {
     var query by remember { mutableStateOf("") }
     val loaded = apps.orEmpty()
@@ -397,6 +458,7 @@ private fun AppPicker(
     LazyColumn(Modifier.fillMaxSize()) {
         item { PageHeader(title, onBack = onBack) }
         item { Muted(intro, Modifier.padding(horizontal = PageGutter)) }
+        if (action != null) item { TextAction(action.first, action.second, Modifier.padding(horizontal = PageGutter)) }
         item {
             LineField(query, { query = it }, "Search apps", Modifier.padding(horizontal = PageMargin, vertical = 12.dp))
         }

@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.os.PowerManager
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -68,6 +69,7 @@ import com.stillpoint.app.ui.LimitsScreen
 import com.stillpoint.app.ui.LimitsView
 import com.stillpoint.app.ui.PageGutter
 import com.stillpoint.app.ui.PauseAppsScreen
+import com.stillpoint.app.ui.ScheduleAppsScreen
 import com.stillpoint.app.ui.ProtectScreen
 import com.stillpoint.app.ui.SettingsScreen
 import com.stillpoint.app.ui.SetupState
@@ -84,7 +86,7 @@ private enum class Tab(val title: String, @DrawableRes val icon: Int) {
 }
 
 /** A page opened from a tab, which Back closes. */
-private enum class Page { Grayscale, FocusApps, PauseApps, Settings, Setup }
+private enum class Page { Grayscale, FocusApps, PauseApps, ScheduleApps, Settings, Setup }
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -106,6 +108,8 @@ private fun readSetup(context: Context) = SetupState(
     canShowStopScreen = Settings.canDrawOverlays(context),
     grayscaleAllowed = GrayscaleController.isPermitted(context),
     grayscaleNeedsComputer = !GrayscaleController.hasModes,
+    batteryUnrestricted = context.getSystemService(PowerManager::class.java)
+        .isIgnoringBatteryOptimizations(context.packageName),
     developerOptionsOn = Settings.Global.getInt(
         context.contentResolver,
         Settings.Global.DEVELOPMENT_SETTINGS_ENABLED,
@@ -119,6 +123,7 @@ private fun Root(startTab: Tab) {
     val context = LocalContext.current
     var tab by rememberSaveable { mutableStateOf(startTab) }
     var page by rememberSaveable { mutableStateOf<Page?>(null) }
+    var scheduleId by rememberSaveable { mutableStateOf("") }
     var limitsView by rememberSaveable { mutableStateOf(LimitsView.Apps) }
     var editingGroup by remember { mutableStateOf(false) }
     var setup by remember { mutableStateOf(readSetup(context)) }
@@ -200,6 +205,10 @@ private fun Root(startTab: Tab) {
                         onOpenSettings = { page = Page.Settings },
                         onOpenFocusApps = { page = Page.FocusApps },
                         onOpenPauseApps = { page = Page.PauseApps },
+                        onOpenScheduleApps = {
+                            scheduleId = it
+                            page = Page.ScheduleApps
+                        },
                     )
                     Tab.Limits -> LimitsScreen(
                         view = limitsView,
@@ -226,6 +235,7 @@ private fun Root(startTab: Tab) {
                     onBack = { page = null },
                 )
                 Page.FocusApps -> FocusAppsScreen(apps, config, onBack = { page = null })
+                Page.ScheduleApps -> ScheduleAppsScreen(scheduleId, apps, config, onBack = { page = null })
                 Page.PauseApps -> PauseAppsScreen(apps, config, onBack = { page = null })
                 Page.Settings, Page.Setup -> SettingsScreen(
                     setup = setup,
@@ -246,6 +256,11 @@ private fun Root(startTab: Tab) {
                         )
                     },
                     onOpenGrayscaleAccess = { GrayscaleController.openAccessSettings(context) },
+                    onOpenAppInfo = {
+                        context.startActivity(
+                            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")),
+                        )
+                    },
                     onOpenDeveloperOptions = {
                         context.startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))
                     },

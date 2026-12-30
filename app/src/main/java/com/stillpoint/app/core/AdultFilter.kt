@@ -1,6 +1,7 @@
 package com.stillpoint.app.core
 
 import java.net.URLDecoder
+import java.text.Normalizer
 
 /**
  * Decides whether what a browser's address bar says is an adult site, or a search for one. All of it
@@ -60,14 +61,28 @@ object AdultFilter {
     /** Found in the names of adult sites that aren't on the list, and hardly anywhere else. */
     private val stems = listOf("porn", "xvideo", "xnxx", "xhamster", "hentai", "redtube", "chaturbate", "sexvideo", "desisex")
 
-    private val searchWords = setOf("xxx", "nsfw", "nude", "nudes", "milf", "onlyfans", "brazzers", "camgirl", "camgirls")
-    private val searchPhrases = listOf("sex video", "sexy video", "sex clip", "sex movie", "blue film", "adult video", "naked girl", "naked women")
+    private val searchWords = setOf(
+        "xxx", "nsfw", "nude", "nudes", "milf", "onlyfans", "brazzers", "camgirl", "camgirls", "gonewild",
+        "chudai", "चुदाई", "पोर्न", "पॉर्न",
+    ).map(::composed).toSet()
+    private val searchPhrases = listOf(
+        "sex video", "sexy video", "sex clip", "sex movie", "sex tape", "sex story", "sex stories", "blue film",
+        "adult video", "naked girl", "naked women", "desi sex", "hot sex",
+        "सेक्स वीडियो", "सेक्सी वीडियो", "सेक्स कहानी", "ब्लू फिल्म",
+    ).map(::composed)
+
+    /** Too common to stop within a longer search, such as one about sex education. */
+    private val wholeSearches = setOf("sex", "sexy", "boobs", "सेक्स", "सेक्सी").map(::composed).toSet()
 
     /** Someone looking for a way out should find it. */
     private val helpWords = setOf(
         "quit", "quitting", "stop", "stopping", "addiction", "addicted", "recovery", "relapse", "overcome",
         "block", "blocker", "blocking", "avoid", "therapy", "harmful", "effects",
-    )
+        "लत", "छोड़ना", "छोड़ने", "छोड़ें", "छुटकारा", "नुकसान",
+    ).map(::composed).toSet()
+
+    /** Parts of the names of communities that help people stop. */
+    private val helpfulNames = setOf("nofap", "pornfree", "antiporn")
 
     /** What search engines call the text that was searched for. */
     private val searchParams = setOf("q", "p", "query", "search_query", "text", "wd", "k", "search")
@@ -79,7 +94,7 @@ object AdultFilter {
         if (' ' in text.substringBefore('/')) return isBlockedSearch(text)
         val rest = text.substringAfter("://")
         val host = rest.takeWhile { it !in "/?#" }.substringAfterLast('@').substringBefore(':').trim('.')
-        if (isBlockedHost(host)) return true
+        if (isBlockedHost(host) || isBlockedCommunity(host, rest.substringAfter('/', ""))) return true
         val query = rest.substringAfter('?', "").substringBefore('#')
         return query.split('&').any { part ->
             part.substringBefore('=') in searchParams && isBlockedSearch(decode(part.substringAfter('=', "")))
@@ -93,9 +108,22 @@ object AdultFilter {
         return parents.any { it in blocked } || ('.' in host && stems.any { it in host })
     }
 
+    /** One of Reddit's communities, whose names are as telling as a site's. */
+    private fun isBlockedCommunity(host: String, path: String): Boolean {
+        if (host != "reddit.com" && !host.endsWith(".reddit.com")) return false
+        val name = path.substringAfter("r/", "").takeWhile { it !in "/?#" }
+        if (!path.startsWith("r/") || (helpWords + helpfulNames).any { it in name }) return false
+        return (stems + listOf("nsfw", "gonewild")).any { it in name } || name in searchWords
+    }
+
+    /** Some letters can be written as one sign or as two that look the same. */
+    private fun composed(text: String): String = Normalizer.normalize(text, Normalizer.Form.NFC)
+
     private fun isBlockedSearch(search: String): Boolean {
-        val words = search.split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }
+        // Marks belong to the letter before them. Without them Hindi words would fall apart.
+        val words = composed(search).split(Regex("[^\\p{L}\\p{N}\\p{M}]+")).filter { it.isNotEmpty() }
         if (words.any { it in helpWords }) return false
+        if (words.joinToString(" ") in wholeSearches) return true
         val joined = words.joinToString(" ", " ", " ")
         return words.any { word -> word in searchWords || stems.any { it in word } } ||
             // Plurals too, such as "sex videos".
@@ -140,9 +168,9 @@ private const val ANDROID_SETTINGS = "com.android.settings"
 /**
  * Whether accessibility access should be on while [apps] are on screen, or null to leave it as it is. It's
  * needed only in browsers, and some banking apps close themselves beside it. A browser in a floating
- * window needs it too, whatever is behind. Starts only once the
- * person has switched it on themselves, for which Stillpoint sends them to Android's settings:
- * [fromStillpoint] is whether they have just come from there.
+ * window needs it too, whatever is behind. Starts only once the person has switched it on themselves, for
+ * which Stillpoint sends them to Android's settings: [fromStillpoint] is whether they have just come from
+ * there.
  */
 fun Config.wantsSiteAccess(apps: List<String>, fromStillpoint: Boolean = false): Boolean? = when {
     !blockAdultSites || !adultBlockReady -> null

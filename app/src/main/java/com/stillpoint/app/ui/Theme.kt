@@ -116,8 +116,9 @@ private fun appTypography(context: Context): Typography {
     )
 }
 
+/** Colours and text styles. [seeThrough] leaves out the page behind, for a small window over another app. */
 @Composable
-fun StillpointTheme(content: @Composable () -> Unit) {
+fun StillpointTheme(seeThrough: Boolean = false, content: @Composable () -> Unit) {
     val context = LocalContext.current
     val typography = remember { appTypography(context) }
     MaterialTheme(
@@ -132,6 +133,6 @@ fun StillpointTheme(content: @Composable () -> Unit) {
         ),
     ) {
         // Without a Surface, text falls back to black, which is unreadable in dark mode.
-        Surface(color = MaterialTheme.colorScheme.background, content = content)
+        Surface(color = if (seeThrough) Color.Transparent else MaterialTheme.colorScheme.background, content = content)
     }
 }

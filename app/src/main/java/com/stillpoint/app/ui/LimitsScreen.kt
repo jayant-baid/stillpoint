@@ -29,8 +29,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.stillpoint.app.core.AppWeek
 import com.stillpoint.app.core.Config
 import com.stillpoint.app.core.LimitEngine
+import com.stillpoint.app.core.formatMinutes
 import com.stillpoint.app.core.formatResetTime
 import com.stillpoint.app.core.formatUsage
 import com.stillpoint.app.data.InstalledApp
@@ -152,7 +155,7 @@ private fun AppLimits(apps: List<InstalledApp>?, config: Config, usage: Map<Stri
 /** The sheet for one app's limit, saving whatever is chosen. */
 @Composable
 fun EditLimit(app: InstalledApp, config: Config, usage: Map<String, Long>, onDone: () -> Unit) {
-    // Waits for a puzzle when the limit has already run out.
+    // Waits for a puzzle when the limit has run out or is about to.
     var solving by remember { mutableStateOf<(() -> Unit)?>(null) }
     // Checked again against the latest state: the limit can run out while the sheet is open.
     val save = { minutes: Int ->
@@ -171,7 +174,7 @@ fun EditLimit(app: InstalledApp, config: Config, usage: Map<String, Long>, onDon
     }
     fun change(minutes: Int?) {
         val apply = { if (minutes == null) remove() else save(minutes) }
-        if (LimitEngine.loosensUsedUp(app.pkg, minutes, config, Store.usageToday())) solving = apply else apply()
+        if (LimitEngine.loosensSpent(app.pkg, minutes, config, Store.usageToday())) solving = apply else apply()
     }
     solving?.let {
         PuzzleDialog(
@@ -182,8 +185,11 @@ fun EditLimit(app: InstalledApp, config: Config, usage: Map<String, Long>, onDon
         )
         return
     }
+    val history by Store.history.collectAsStateWithLifecycle()
     LimitSheet(
         app = app,
+        week = AppWeek.of(history, app.pkg),
+        averageMs = AppWeek.averageMs(history, app.pkg),
         current = config.appLimits[app.pkg],
         strict = config.lockExhausted && app.pkg in config.appLimits,
         canSave = { LimitEngine.canSetAppLimit(app.pkg, it, config, usage) },
@@ -198,6 +204,8 @@ fun EditLimit(app: InstalledApp, config: Config, usage: Map<String, Long>, onDon
 @Composable
 private fun LimitSheet(
     app: InstalledApp,
+    week: List<Pair<String, Long>>,
+    averageMs: Long?,
     current: Int?,
     strict: Boolean,
     canSave: (Int) -> Boolean,
@@ -207,7 +215,8 @@ private fun LimitSheet(
     onSave: (Int) -> Unit,
     onRemove: () -> Unit,
 ) {
-    var minutes by remember { mutableIntStateOf(current ?: 30) }
+    val suggested = averageMs?.let(AppWeek::suggestedLimit)
+    var minutes by remember { mutableIntStateOf(current ?: suggested ?: 30) }
     BottomSheet(onDismiss) {
         Column {
             Text(app.label, style = MaterialTheme.typography.titleMedium)
@@ -224,7 +233,17 @@ private fun LimitSheet(
                 )
                 InkButton("Close", onDismiss)
             } else {
-                Muted("Daily limit", Modifier.padding(top = 2.dp, bottom = 8.dp))
+                if (averageMs != null && averageMs > 0) {
+                    Muted(
+                        if (averageMs < 60_000L) "Under a minute a day lately" else "About ${formatUsage(averageMs)} a day lately",
+                        Modifier.padding(top = 2.dp),
+                    )
+                    AppWeekChart(week, Modifier.padding(top = 12.dp, bottom = 16.dp))
+                }
+                Muted(
+                    if (current == null && suggested != null) "Daily limit. ${formatMinutes(suggested)} would be less than usual." else "Daily limit",
+                    Modifier.padding(top = 2.dp, bottom = 8.dp),
+                )
                 LimitPicker(minutes, { minutes = it })
                 if (strict) {
                     Muted(

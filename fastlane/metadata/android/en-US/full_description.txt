@@ -4,7 +4,7 @@ Stillpoint helps you spend less time on your phone, without watching you. It has
 <ul>
 <li>Daily limits for apps, or one shared limit for a group of apps</li>
 <li>Focus sessions, started by hand or on a schedule, with a mode that can't be ended early</li>
-<li>Ask before opening: a 10 second wait before the apps you open out of habit</li>
+<li>Ask before opening: a wait before the apps you open out of habit</li>
 <li>Grayscale for only the apps you choose</li>
 <li>Closes adult sites and searches in Chrome, Edge, Brave and JioSphere</li>
 <li>A daily goal with a streak</li>

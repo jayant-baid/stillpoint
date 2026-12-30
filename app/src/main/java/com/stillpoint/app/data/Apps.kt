@@ -2,6 +2,7 @@ package com.stillpoint.app.data
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -13,10 +14,22 @@ import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.roundToInt
 
-data class InstalledApp(val pkg: String, val label: String, val icon: ImageBitmap)
+data class InstalledApp(
+    val pkg: String,
+    val label: String,
+    val icon: ImageBitmap,
+    /** Whether it says it's for social media, video, news or games. */
+    val leisure: Boolean = false,
+)
 
 object Apps {
     private const val ICON_DP = 40
+    private val LEISURE = setOf(
+        ApplicationInfo.CATEGORY_SOCIAL,
+        ApplicationInfo.CATEGORY_VIDEO,
+        ApplicationInfo.CATEGORY_NEWS,
+        ApplicationInfo.CATEGORY_GAME,
+    )
 
     /** Everything that changes when an app is updated, or changes its own icon or the language. */
     private data class Source(val activity: String, val apk: String?, val locale: Locale)
@@ -55,6 +68,7 @@ object Apps {
                         pkg = pkg,
                         label = it.loadLabel(pm).toString(),
                         icon = it.loadIcon(pm).toBitmap(px, px).asImageBitmap(),
+                        leisure = it.activityInfo.applicationInfo.category in LEISURE,
                     ).also { app -> drawn[pkg] = source to app }
                 }
             }
