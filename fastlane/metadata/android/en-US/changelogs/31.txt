@@ -1,0 +1,13 @@
+New:
+- A note 5 minutes before a limit runs out
+- Asking before opening takes longer the more often you open an app
+- Each app's last 7 days, with a suggested limit
+- Focus schedules can have their own apps
+- Back up to a file, and restore on a new install
+- Icon follows your theme
+
+Fixed:
+- Raising a nearly used up limit takes a puzzle
+- Leaving a puzzle gives a new one
+- Adult searches in Hindi and adult Reddit communities are closed
+- Changing the time zone no longer ends focus early
